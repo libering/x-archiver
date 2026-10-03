@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environment
+.venv/
+venv/
+
+# Build artifacts
+build/
+dist/
+
+# Local output / archived data (root-level archive output only; the leading
+# slash anchors to repo root so it does NOT shadow the src/x_archiver/output/
+# source package).
+/output/
+*.log
+
+# Secrets / credentials (enhanced-mode cookies are a login session; NEVER commit)
+cookies.json
+*.cookies.json
+cookies*.json
+.env
+.env.*
+*.secret
+
+# Internal development records (AI/Grok discussion notes); kept local, not published.
+docs/internal/

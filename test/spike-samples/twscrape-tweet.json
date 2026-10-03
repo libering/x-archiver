@@ -1,0 +1,138 @@
+{
+  "_note": "SCHEMA REFERENCE derived from twscrape model fields (twscrape.models.Tweet/User/Media via .json()); NOT a live disposable-account capture (no cookie available) - see Task 15.1. All values are synthetic placeholders; the KEY NAMES and TYPES mirror the installed twscrape package exactly so map_twscrape_tweet (15.2) and its tests (15.3) can target the correct attribute names. Access twscrape.Tweet as OBJECT ATTRIBUTES (e.g. obj.rawContent, obj.likeCount), not dict keys; this JSON is the .json()/.dict() serialization of that object.",
+  "_source": "twscrape (installed in .venv); introspected from twscrape.models on Task 15.1",
+  "_field_mapping_to_our_Tweet": {
+    "id_str -> Tweet.id": "use id_str (string); numeric id also present",
+    "url -> Tweet.url": "twscrape already builds https://x.com/<user>/status/<id>",
+    "rawContent -> Tweet.text": "note-tweet full text already resolved by twscrape",
+    "date -> Tweet.created_at / created_timestamp": "twscrape gives a datetime (serialized as string); derive ISO string + epoch",
+    "user -> Tweet.author (User)": "map nested twscrape User (see _field_mapping_to_our_User)",
+    "likeCount -> Tweet.likes": "",
+    "retweetCount -> Tweet.retweets": "",
+    "replyCount -> Tweet.replies": "",
+    "quoteCount -> Tweet.quotes": "",
+    "bookmarkedCount -> Tweet.bookmarks": "",
+    "viewCount -> Tweet.views": "nullable",
+    "lang -> Tweet.lang": "",
+    "sourceLabel (or source) -> Tweet.source": "sourceLabel is the human client label parsed from source HTML",
+    "inReplyToTweetIdStr -> Tweet.replying_to_status": "",
+    "inReplyToScreenName -> Tweet.replying_to": "",
+    "possibly_sensitive -> Tweet.possibly_sensitive": "",
+    "media.photos[].url -> Tweet.media.Photo.url": "WARNING: twscrape gives media_url_https WITHOUT ?name=orig; unlike FxEmbed we must append :orig or ?name=orig here (differs from R7.1 verbatim rule which applied to FxEmbed URLs)",
+    "media.videos[] -> Tweet.media.Video": "twscrape exposes a variants[] array (multi-bitrate); our Video model expects a SINGLE direct mp4 url + format, so pick the highest-bitrate video/mp4 variant. thumbnailUrl -> Video.thumbnail_url; duration is in MILLISECONDS (divide by 1000 for our float seconds)",
+    "media.animated[] -> Tweet.media.Video (type='gif')": "MediaAnimated has videoUrl + thumbnailUrl only (no variants)",
+    "quotedTweet -> Tweet.quote_raw": "retain raw for placeholder handling (R8.3)",
+    "card -> Tweet.poll_raw / twitter_card": "retain raw",
+    "note": "twscrape has NO width/height on photos and NO explicit is_note_tweet flag; Photo.width/height are unavailable from twscrape and Tweet.is_note_tweet cannot be derived directly"
+  },
+  "_field_mapping_to_our_User": {
+    "username -> User.screen_name": "",
+    "displayname -> User.name": "",
+    "id_str -> User.id": "",
+    "followersCount -> User.followers": "",
+    "friendsCount -> User.following": "twscrape uses 'friends' for following count",
+    "statusesCount -> User.tweets": "",
+    "mediaCount -> User.media_count": "",
+    "rawDescription -> User.description": "",
+    "location -> User.location": "",
+    "created -> User.joined": "datetime serialized as string",
+    "protected -> User.protected": "",
+    "verified/blue -> User.verified": "",
+    "profileImageUrl -> User.avatar_url": "",
+    "profileBannerUrl -> User.banner_url": ""
+  },
+  "id": 1600000000000000000,
+  "id_str": "1600000000000000000",
+  "url": "https://x.com/example_user/status/1600000000000000000",
+  "date": "2023-01-15 18:30:00+00:00",
+  "user": {
+    "id": 1234567890,
+    "id_str": "1234567890",
+    "url": "https://x.com/example_user",
+    "username": "example_user",
+    "displayname": "Example User",
+    "rawDescription": "Synthetic placeholder bio.",
+    "created": "2010-05-01 12:00:00+00:00",
+    "followersCount": 1000,
+    "friendsCount": 200,
+    "statusesCount": 5000,
+    "favouritesCount": 3000,
+    "listedCount": 10,
+    "mediaCount": 400,
+    "location": "Nowhere",
+    "profileImageUrl": "https://pbs.twimg.com/profile_images/1/example_normal.jpg",
+    "profileBannerUrl": "https://pbs.twimg.com/profile_banners/1234567890/1",
+    "protected": false,
+    "verified": false,
+    "blue": true,
+    "blueType": "Blue",
+    "descriptionLinks": [],
+    "pinnedIds": [],
+    "_type": "snscrape.modules.twitter.User"
+  },
+  "lang": "en",
+  "rawContent": "Synthetic placeholder tweet text for schema reference.",
+  "replyCount": 5,
+  "retweetCount": 12,
+  "likeCount": 100,
+  "quoteCount": 3,
+  "bookmarkedCount": 7,
+  "conversationId": 1600000000000000000,
+  "conversationIdStr": "1600000000000000000",
+  "hashtags": [
+    "example"
+  ],
+  "cashtags": [],
+  "mentionedUsers": [],
+  "links": [],
+  "media": {
+    "photos": [
+      {
+        "url": "https://pbs.twimg.com/media/EXAMPLE_PHOTO.jpg"
+      }
+    ],
+    "videos": [
+      {
+        "thumbnailUrl": "https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/EXAMPLE.jpg",
+        "variants": [
+          {
+            "contentType": "video/mp4",
+            "bitrate": 832000,
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/480x270/EXAMPLE.mp4"
+          },
+          {
+            "contentType": "video/mp4",
+            "bitrate": 2176000,
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/1280x720/EXAMPLE.mp4"
+          }
+        ],
+        "duration": 30000,
+        "views": 12345
+      }
+    ],
+    "animated": []
+  },
+  "viewCount": 54321,
+  "retweetedTweet": null,
+  "quotedTweet": null,
+  "place": null,
+  "coordinates": null,
+  "inReplyToTweetId": null,
+  "inReplyToTweetIdStr": null,
+  "inReplyToUser": null,
+  "source": null,
+  "sourceUrl": null,
+  "sourceLabel": null,
+  "card": null,
+  "possibly_sensitive": false,
+  "isQuoteStatus": false,
+  "isTranslatable": false,
+  "displayTextRange": [
+    0,
+    54
+  ],
+  "inReplyToScreenName": null,
+  "editControl": null,
+  "voiceInfo": null,
+  "_type": "snscrape.modules.twitter.Tweet"
+}

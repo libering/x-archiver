@@ -1,0 +1,180 @@
+"""Thin httpx wrapper for the login-free FxEmbed API (R3, R9).
+
+This module is a *transport* concern only: it performs the three login-free
+FxEmbed calls, always sends the mandatory identifying User-Agent (R3.4), and
+centralizes response-code handling so every fetch fails fast with a precise,
+loggable exception (R9). It intentionally does NOT map the raw ``tweet`` dict
+onto the ``Tweet`` dataclass — that parsing lives in ``fxembed_backend`` so the
+uncertain schema mapping stays isolated from the stable transport layer.
+
+Response-code handling (R9) is centralized in ``_raise_for_code`` per the
+design table:
+
+======================================  ==============================
+code / message                          Action
+======================================  ==============================
+200 OK                                  return parsed response (R9.1)
+401 PRIVATE_TWEET                       raise ``PrivateTweetError`` (R9.2)
+404 NOT_FOUND                           raise ``TweetNotFoundError`` (R9.3)
+500 API_FAIL                            raise ``ApiFailureError`` (R9.4)
+404 + ``tweet`` None / ``tombstone``    raise ``DeletedTweetError`` (R9.5)
+======================================  ==============================
+
+The deleted case (R9.5) is checked *before* the generic 404 case so a deleted
+tweet is reported as deletion rather than a plain "not found".
+"""
+
+from dataclasses import dataclass
+
+import httpx
+
+from x_archiver.errors import (
+    ApiFailureError,
+    DeletedTweetError,
+    PrivateTweetError,
+    TweetNotFoundError,
+)
+
+# An identifying User-Agent is MANDATORY on every request to the API (R3.4):
+# the Archive Team wants to be a well-behaved, attributable client.
+USER_AGENT = "x-archiver/0.1 (+https://wiki.archiveteam.org)"
+
+
+@dataclass
+class FxEmbedResponse:
+    """The FxEmbed top-level response envelope ``{ code, message, tweet }``.
+
+    ``tweet`` is the raw ``APITweet`` dict, or ``None`` / a ``tombstone``
+    placeholder object for a deleted tweet (R9.5). Mapping the raw dict onto
+    the ``Tweet`` dataclass is the backend's job, not the client's.
+    """
+
+    code: int  # 200 / 401 / 404 / 500
+    message: str  # OK / PRIVATE_TWEET / NOT_FOUND / API_FAIL
+    tweet: dict | None
+
+
+class FxEmbedClient:
+    """Login-free HTTP client for ``api.fxtwitter.com`` (R3, R9).
+
+    Accepts an optional pre-built ``httpx.Client`` so tests can inject a client
+    backed by ``httpx.MockTransport`` and production can rely on the default.
+    The identifying User-Agent (R3.4) is applied to whichever client is used.
+    """
+
+    BASE = "https://api.fxtwitter.com"
+
+    def __init__(self, client: httpx.Client | None = None) -> None:
+        """Build the client, ensuring the identifying User-Agent is set.
+
+        A provided client keeps its own configuration but always has the
+        mandatory User-Agent header applied (R3.4); the default client is
+        created with that header and the API base URL.
+        """
+        if client is None:
+            self._client = httpx.Client(
+                base_url=self.BASE,
+                headers={"User-Agent": USER_AGENT},
+                timeout=30.0,
+            )
+        else:
+            client.headers["User-Agent"] = USER_AGENT
+            self._client = client
+
+    def get_status(self, tweet_id: str) -> FxEmbedResponse:
+        """Fetch a single tweet via ``/status/:id`` (R3.1)."""
+        return self._get(f"/status/{tweet_id}")
+
+    def get_thread(self, tweet_id: str) -> FxEmbedResponse:
+        """Fetch a single tweet via the legacy ``/status/:id/thread`` route.
+
+        .. deprecated::
+           The 8.1 probe PROVED this legacy route silently discards the
+           self-thread array — it returns the same ``{ code, message, tweet }``
+           envelope as ``/status/:id`` with only the focal tweet. Use
+           :meth:`get_thread_v2` to obtain the real multi-tweet self-thread.
+           This method is retained only for the ``FxEmbedResponse`` envelope
+           contract and its existing response-code tests.
+        """
+        return self._get(f"/status/{tweet_id}/thread")
+
+    def get_thread_v2(self, tweet_id: str) -> dict:
+        """Fetch a tweet + author self-thread via the v2 route (R3.2).
+
+        Endpoint correction (8.1 probe): the real multi-tweet self-thread
+        container is exposed by ``GET /2/thread/:id``, NOT the legacy
+        ``/status/:id/thread`` route (which discards the array). The v2
+        envelope is ``{ status, thread, author, code }`` — a DIFFERENT shape
+        from ``FxEmbedResponse`` (no top-level ``message``; ``thread`` is the
+        self-thread array). Because ``map_thread`` consumes this raw dict
+        directly, the raw JSON is returned as-is rather than forced into the
+        status-only envelope. Non-2xx responses fail fast via
+        ``httpx.Response.raise_for_status``.
+        """
+        response = self._client.get(f"/2/thread/{tweet_id}")
+        response.raise_for_status()
+        return response.json()
+
+    def get_user(self, screen_name: str) -> dict:
+        """Fetch a user profile via ``/:screen_name`` (R3.3).
+
+        The profile endpoint returns a different envelope from the status
+        endpoints, so the raw JSON dict is returned for the backend to map.
+        Non-2xx responses fail fast via ``httpx.Response.raise_for_status``.
+        """
+        response = self._client.get(f"/{screen_name}")
+        response.raise_for_status()
+        return response.json()
+
+    def _get(self, path: str) -> FxEmbedResponse:
+        """Perform a status/thread GET and centralize response-code handling."""
+        response = self._client.get(path)
+        payload = response.json()
+        parsed = FxEmbedResponse(
+            code=payload.get("code", response.status_code),
+            message=payload.get("message", ""),
+            tweet=payload.get("tweet"),
+        )
+        self._raise_for_code(parsed)
+        return parsed
+
+    @staticmethod
+    def _raise_for_code(response: FxEmbedResponse) -> None:
+        """Map an FxEmbed response code to a fail-fast exception (R9).
+
+        The deleted-tweet case (R9.5) is checked before the generic 404 so a
+        tombstone / null tweet is reported as deletion, not a plain not-found.
+        """
+        if response.code == 200:
+            return  # successful fetch (R9.1)
+
+        if response.code == 401:
+            raise PrivateTweetError(
+                f"tweet is private (401 {response.message})"
+            )  # R9.2
+
+        if response.code == 404:
+            if _is_deleted(response.tweet):
+                raise DeletedTweetError(
+                    f"tweet is deleted (404 {response.message}, tombstone/null)"
+                )  # R9.5
+            raise TweetNotFoundError(
+                f"tweet not found (404 {response.message})"
+            )  # R9.3
+
+        if response.code == 500:
+            raise ApiFailureError(
+                f"upstream API failure (500 {response.message})"
+            )  # R9.4
+
+        # Any other code is an unexpected upstream state; fail fast, no masking.
+        raise ApiFailureError(
+            f"unexpected FxEmbed response code {response.code} ({response.message})"
+        )
+
+
+def _is_deleted(tweet: dict | None) -> bool:
+    """Return True when a 404's ``tweet`` marks deletion (null/tombstone) (R9.5)."""
+    if tweet is None:
+        return True
+    return tweet.get("type") == "tombstone"

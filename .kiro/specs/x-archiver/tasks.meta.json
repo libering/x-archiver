@@ -1,0 +1,383 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Project scaffolding and tooling": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483207
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782496553
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782651681
+      }
+    ],
+    "2. Data models (interface-first)": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483417
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782661168
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782985634
+      }
+    ],
+    "3. Exception hierarchy": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483578
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782996555
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783110917
+      }
+    ],
+    "4. Backend abstract interface": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483700
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783124479
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783237672
+      }
+    ],
+    "5. Target resolver": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483810
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783242772
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783406161
+      }
+    ],
+    "6. FxEmbed HTTP client with response-code handling": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782483904
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783413297
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783586482
+      }
+    ],
+    "7. FxEmbed tweet mapping (fixtures)": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484004
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783593408
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783754480
+      }
+    ],
+    "8.1 Probe: fetch a real author self-thread tweet, save the response to `test/spike-samples/thread-multi.json`, and confirm the multi-tweet container shape (the design flagged this as UNVERIFIED).": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484118
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790783761746
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784285863
+      }
+    ],
+    "8.2 Implement `map_thread(raw) -> Thread` based on the confirmed shape; do not hard-code an assumed array field until confirmed.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484201
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784292849
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784638056
+      }
+    ],
+    "8.3 Write unit tests against the captured fixture: `root` is the subject tweet, self-thread tweets assembled in order.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484284
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784643590
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784800356
+      }
+    ],
+    "9. FxEmbedBackend (login-free)": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484386
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784806172
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785150400
+      }
+    ],
+    "10. Output writers + per-target pathing": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484491
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785156315
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785375966
+      }
+    ],
+    "11. Archiver orchestrator + backend selection": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484578
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785381917
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785678785
+      }
+    ],
+    "12. CLI + login-free full-chain integration": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484704
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790785685121
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786001233
+      }
+    ],
+    "13.1 Probe: capture a real video tweet to `test/spike-samples/video-tweet.json` (none captured during spike).": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484813
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786008659
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786570379
+      }
+    ],
+    "13.2 Verify `map_api_tweet` populates `Video` (single direct mp4 `url`, `type` video|gif, `format`) and `VideoUrlListWriter` records it without downloading.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484903
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786577900
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786761769
+      }
+    ],
+    "14. Backoff policy (enhanced-mode safeguards)": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782484989
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786769153
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786956279
+      }
+    ],
+    "15.1 Probe: with a disposable-account cookie, capture a real twscrape tweet object shape to `test/spike-samples/twscrape-tweet.json` (design flagged UNVERIFIED). If no cookie is available, keep this path experimental and its integration test skipped-by-default.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782485094
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786963882
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787355954
+      }
+    ],
+    "15.2 Implement `TwscrapeBackend` (cookie-only load of auth_token + ct0; no password login) and `map_twscrape_tweet(obj) -> Tweet`; `capabilities` returns `{USER_TIMELINE}`; enforce read-only (no like/follow/post) and wire `BackoffPolicy`.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782485209
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787362892
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787729498
+      }
+    ],
+    "15.3 Write unit tests: `MissingCookieError` when auth_token/ct0 absent; timeline mapping against the captured sample (mocked twscrape client); backoff invoked per request.": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782485299
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787737472
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787956205
+      }
+    ],
+    "16. Documentation and final verification gate": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790782485385
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787966191
+      },
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790789680354
+      }
+    ],
+    "8. Probe + implement thread mapping": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790784800599
+      }
+    ],
+    "13. Probe + video mapping/output verification": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790786761958
+      }
+    ],
+    "15. Probe + TwscrapeBackend (enhanced, HIGH RISK / UNVERIFIED)": [
+      {
+        "executionId": "52e87574-d84c-4ba4-ae67-9f6c2cab33c4",
+        "chatSessionId": "sess_438a89c8-1a67-48f6-bc81-7aab43569b1e",
+        "timestamp": 1790787956404
+      }
+    ]
+  }
+}

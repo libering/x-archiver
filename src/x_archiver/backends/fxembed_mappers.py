@@ -1,0 +1,108 @@
+"""Shared, schema-version-agnostic FxEmbed sub-object mappers (DRY).
+
+These low-level mappers translate the ``author`` and ``media`` sub-objects of an
+FxEmbed response onto the stable data models. They are shared by BOTH the legacy
+``APITweet`` mapper (``fxembed_backend.map_api_tweet``) and the v2 thread element
+mapper (``fxembed_thread.map_v2_status``), because the ``author`` and ``media``
+sub-objects keep the same shape across the legacy and v2 FxEmbed schema versions.
+
+They live in their own leaf module — depending only on ``models`` — so the two
+tweet-level mappers can each import them without importing each other. That keeps
+the dependency graph acyclic (``fxembed_backend`` and ``fxembed_thread`` both
+depend on this module; neither depends on the other for these helpers), which is
+why this module exists as a dedicated Separation-of-Concerns boundary rather than
+one mapper reaching into the other.
+
+Field names and shapes are taken verbatim from the live-verified fixtures in
+``test/spike-samples/`` and ``fxembed-schema.md`` — not from assumptions.
+"""
+
+from typing import Any
+
+from x_archiver.models import Media, Photo, User, Video
+
+
+def map_author(raw: dict[str, Any]) -> User:
+    """Map a raw ``APIAuthor`` dict onto a ``User`` (R8.2).
+
+    Verification is a nested ``{ verified, type }`` object in the live schema,
+    so ``verified`` is read from there. The richer profile counts are optional
+    because a tweet-embedded author carries fewer fields than the
+    ``/:screen_name`` profile endpoint. ``tweets`` (statuses count) is absent
+    from the tweet author fixture, so it is read defensively and left ``None``
+    when missing.
+    """
+    verification = raw.get("verification") or {}
+    return User(
+        screen_name=raw["screen_name"],
+        name=raw["name"],
+        id=raw.get("id"),
+        followers=raw.get("followers"),
+        following=raw.get("following"),
+        tweets=raw.get("tweets"),
+        media_count=raw.get("media_count"),
+        description=raw.get("description"),
+        location=raw.get("location"),
+        joined=raw.get("joined"),
+        protected=raw.get("protected", False),
+        verified=verification.get("verified", False),
+        avatar_url=raw.get("avatar_url"),
+        banner_url=raw.get("banner_url"),
+    )
+
+
+def map_media(raw: dict[str, Any] | None) -> Media | None:
+    """Map a raw ``media`` object onto ``Media`` (R7.1, R8.3).
+
+    Reads only ``photos`` and ``videos`` for the MVP; ``all`` / ``external`` /
+    ``mosaic`` are retained verbatim as raw placeholders without full processing
+    (R8.3). Returns ``None`` when the tweet has no ``media`` key or an empty
+    ``media`` object (v2 exposes an empty ``{}`` for media-less tweets).
+    """
+    if not raw:
+        return None
+    return Media(
+        photos=[_map_photo(p) for p in raw.get("photos", [])],
+        videos=[_map_video(v) for v in raw.get("videos", [])],
+        all_raw=raw.get("all"),
+        external_raw=raw.get("external"),
+        mosaic_raw=raw.get("mosaic"),
+    )
+
+
+def _map_photo(raw: dict[str, Any]) -> Photo:
+    """Map a raw ``APIPhoto`` onto ``Photo`` (R7.1).
+
+    ``url`` is stored verbatim — it already carries ``?name=orig`` — so the
+    downloader must never re-append ``:orig`` or ``?name=orig``.
+    """
+    return Photo(
+        type=raw["type"],
+        url=raw["url"],
+        width=raw["width"],
+        height=raw["height"],
+    )
+
+
+def _map_video(raw: dict[str, Any]) -> Video:
+    """Map a raw ``APIVideo`` onto ``Video`` (R7.2, R7.3).
+
+    ``url`` is treated as the single direct mp4 link recorded for the video; it
+    is stored verbatim and never downloaded (R7.2, R7.3).
+
+    Task 13.1 captured a real video tweet (``test/spike-samples/video-tweet.json``)
+    and confirmed the live object ALSO carries multi-bitrate ``formats``,
+    ``variants`` and a ``publisher`` key that this MVP does not model. Those keys
+    are intentionally left unmapped: only the top-level ``url`` field is read, so
+    the extra keys are tolerated and ignored without error (R7.2 needs the single
+    URL only, not a bitrate ladder). ``type`` is ``"video"`` or ``"gif"``.
+    """
+    return Video(
+        type=raw["type"],
+        url=raw["url"],
+        thumbnail_url=raw["thumbnail_url"],
+        width=raw["width"],
+        height=raw["height"],
+        format=raw["format"],
+        duration=raw.get("duration"),
+    )
