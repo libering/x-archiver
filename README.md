@@ -289,6 +289,12 @@ tracker infrastructure.
 
 For Archive Team evaluation, the archival-completeness gaps are stated plainly:
 
+- **Not WARC; will not replay at the Wayback Machine.** This tool fetches data
+  from `api.fxtwitter.com`, not `x.com` itself, and emits structured data +
+  media/tweet URLs — not a WARC capture of the original pages. It is a
+  content-discovery / resolver layer, not an archiving layer: it turns tweets
+  that are invisible to an unauthenticated crawler into concrete URLs that a
+  WARC-capable tool (e.g. ArchiveBot) can then grab for WBM-grade playback.
 - **User timeline is not live-verified** (enhanced/twscrape path; needs a
   disposable-account cookie). The production claim is the login-free path only.
 - **FxEmbed single-point dependency.** The login-free path relies solely on
