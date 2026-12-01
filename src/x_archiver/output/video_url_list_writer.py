@@ -9,6 +9,7 @@ can fetch them without this MVP performing any video download.
 import os
 
 from x_archiver.models import Video
+from x_archiver.output.safety import ensure_single_line_url
 
 VIDEO_URL_LIST_FILENAME = "video-urls.txt"
 
@@ -25,8 +26,9 @@ class VideoUrlListWriter:
         context. The file is written even when empty to keep a stable artifact
         set per Target (R1.1).
         """
+        # Validate before touching the disk: a bad URL must not leave a partial list.
+        lines = [ensure_single_line_url(url) for url in [v.url for v in videos] + list(tweet_urls)]
         os.makedirs(subdir, exist_ok=True)
-        lines = [video.url for video in videos] + list(tweet_urls)
         path = os.path.join(subdir, VIDEO_URL_LIST_FILENAME)
         with open(path, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines))

@@ -158,6 +158,10 @@ class Archiver:
         """
         summary = FailureSummary()
         tweets = self._collect_timeline(target, limit, summary)
+        # Some backends map items while fetching and report the ones they had to
+        # skip; fold those into the same summary (R10.2, R10.3).
+        for item_id, reason in getattr(self._backend, "item_failures", []):
+            summary.record(item_id, reason)
         subdir = target_subdir(self._output_dir, target)
         self._write_artifacts(subdir, tweets, user=None)
         return summary

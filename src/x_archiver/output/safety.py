@@ -83,3 +83,16 @@ def ensure_allowed_media_url(url: str) -> str:
             f"media host not on allow-list: {host!r}"
         )
     return url
+
+
+def ensure_single_line_url(url: str) -> str:
+    """Return ``url`` if it can be written as exactly one list line.
+
+    The URL lists are consumed line by line (``!ao < file``), and their entries
+    come from an untrusted API response. A URL containing a line break or other
+    whitespace would add extra entries to the list, so it is refused. Raises
+    ``UnsafeContentError`` (fail-fast) rather than silently rewriting it.
+    """
+    if not url or any(ch.isspace() or ord(ch) < 0x20 for ch in url):
+        raise UnsafeContentError(f"URL is not safe for a one-per-line list: {url!r}")
+    return url

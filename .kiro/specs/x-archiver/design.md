@@ -446,6 +446,13 @@ Everything the archiver writes to disk or downloads is ultimately derived from a
 - **Path-traversal guard — `safe_path_component(component)`.** Re-validates each Target id / screen name / media filename at the filesystem sink (not trusting that `TargetResolver` already sanitized it). Rejects empty values, path separators, parent references (`..`), absolute/drive-qualified paths, and null bytes, so a crafted value cannot escape the per-Target output directory. Wired into `pathing.target_subdir` and `ImageDownloader`.
 - **SSRF / download guard — `ensure_allowed_media_url(url)`.** `ImageDownloader` fetches media URLs taken verbatim from the API response; this guard restricts fetches to `https` on an exact host allow-list (`pbs.twimg.com`, `video.twimg.com`), blocking `file://`, internal/metadata addresses (e.g. `169.254.169.254`), and suffix/userinfo host spoofing (`pbs.twimg.com.evil.com`, `pbs.twimg.com@evil.com`).
 
+A second hardening pass probed the real error paths and closed four more gaps:
+
+- **Download failures are archiver errors.** `ImageDownloader` wraps transport errors and non-2xx statuses in `ApiFailureError` naming the file, rejects any body over `MAX_IMAGE_BYTES` (100 MB) with `UnsafeContentError`, and never follows redirects, so an allow-listed host cannot bounce a download to an internal address.
+- **ASCII-only ids.** `TargetResolver` matches `[0-9]` instead of `\d`, which in Python also accepts other Unicode digits that must not become a tweet id or directory name.
+- **One URL, one line.** `ensure_single_line_url` refuses any URL containing whitespace or control characters before the ArchiveBot and video lists are written. The lists are consumed line by line (`!ao < file`) and their entries come from an untrusted API response, so a line break would otherwise inject extra crawl targets.
+- **Batch continue on the real enhanced backend.** `TwscrapeBackend` used to collect the whole timeline before yielding, so one bad item produced zero tweets and a failure mislabelled `item[0]`. It now maps each item on its own, records skipped items in `item_failures`, and `Archiver.archive_user_timeline` folds them into the `FailureSummary` (R10.2, R10.3). The earlier unit test used a hand-written generator backend and so never exercised this structure.
+
 Additionally, `MissingCookieError` from a cookies.json parse failure **does not interpolate the underlying error** into its message, so a decode error cannot echo cookie values into logs (the original cause is still chained via `from error`). Secrets stay out of source and VCS: `cookies.json` and friends are git-ignored.
 
 ## Testing Strategy

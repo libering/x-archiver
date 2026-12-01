@@ -7,6 +7,8 @@ URL list (no headers, no commentary) is what makes it directly consumable.
 
 import os
 
+from x_archiver.output.safety import ensure_single_line_url
+
 ARCHIVEBOT_URL_LIST_FILENAME = "archivebot-urls.txt"
 
 
@@ -20,6 +22,8 @@ class ArchiveBotUrlListWriter:
         POSIX-clean and ``!ao < file`` reads the final URL. The file is created
         even for an empty list to keep the four-artifact set stable per Target.
         """
+        # Validate before touching the disk: a bad URL must not leave a partial list.
+        urls = [ensure_single_line_url(url) for url in urls]
         os.makedirs(subdir, exist_ok=True)
         path = os.path.join(subdir, ARCHIVEBOT_URL_LIST_FILENAME)
         with open(path, "w", encoding="utf-8") as handle:

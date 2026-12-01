@@ -126,6 +126,9 @@ class TwscrapeBackend(Backend):
         self._auth_token, self._ct0 = _load_cookie_fields(cookies_path)
         self._backoff = backoff
         self._api = api  # injected fake in tests; built lazily otherwise.
+        # Items skipped during the last timeline fetch, as (item id, reason).
+        # Exposed so the orchestrator can report them (R10.2, R10.3).
+        self.item_failures: list[tuple[str, str]] = []
 
     def capabilities(self) -> set[Capability]:
         """Enhanced capability set: timeline only (R11.1)."""
@@ -175,6 +178,7 @@ class TwscrapeBackend(Backend):
         """
         api = self._ensure_api()
         collected: list[Tweet] = []
+        self.item_failures = []
 
         user = await api.user_by_login(screen_name)
         uid = getattr(user, "id", None) if user is not None else None
@@ -186,7 +190,12 @@ class TwscrapeBackend(Backend):
             if self._backoff.should_stop(empty_pages, error_rate=0.0):
                 break
             self._backoff.sleep_before_request()
-            collected.append(map_twscrape_tweet(obj))
+            try:
+                collected.append(map_twscrape_tweet(obj))
+            except Exception as error:  # noqa: BLE001 - record and continue (R10.2)
+                item_id = str(getattr(obj, "id_str", None) or getattr(obj, "id", "?"))
+                self.item_failures.append((item_id, str(error)))
+                continue
             if limit is not None and len(collected) >= limit:
                 break
         return collected

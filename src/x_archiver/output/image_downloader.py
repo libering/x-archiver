@@ -17,8 +17,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from x_archiver.errors import ApiFailureError, UnsafeContentError
 from x_archiver.models import Photo
 from x_archiver.output.safety import ensure_allowed_media_url, safe_path_component
+
+# Upper bound on one image. Original-resolution X photos are well under this;
+# the cap stops an untrusted response from exhausting memory or disk.
+MAX_IMAGE_BYTES = 100 * 1024 * 1024
 
 
 class ImageDownloader:
@@ -50,12 +55,32 @@ class ImageDownloader:
             path = os.path.join(subdir, safe_path_component(filename))
             # Use the URL exactly as returned by FxEmbed; never re-append
             # ``:orig`` or ``?name=orig`` (R7.1).
-            response = self._client.get(safe_url)
-            response.raise_for_status()
+            content = self._fetch(safe_url, filename)
             with open(path, "wb") as handle:
-                handle.write(response.content)
+                handle.write(content)
             written.append(path)
         return written
+
+
+    def _fetch(self, url: str, filename: str) -> bytes:
+        """GET ``url`` and return its bytes, or raise a clear ArchiverError.
+
+        Redirects are not followed (httpx default), so an allow-listed host
+        cannot bounce the download to an internal address. Transport failures,
+        non-2xx statuses and oversized bodies all surface as archiver errors
+        naming the file, instead of raw httpx exceptions.
+        """
+        try:
+            response = self._client.get(url)
+            response.raise_for_status()
+            content = response.content
+        except httpx.HTTPError as error:
+            raise ApiFailureError(f"image download failed: {filename}") from error
+        if len(content) > MAX_IMAGE_BYTES:
+            raise UnsafeContentError(
+                f"image exceeds {MAX_IMAGE_BYTES} bytes, refusing to write: {filename}"
+            )
+        return content
 
 
 def _media_basename(url: str) -> str:

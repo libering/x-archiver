@@ -20,13 +20,15 @@ from dataclasses import dataclass
 
 from x_archiver.errors import UnsupportedInputError
 
+# ASCII digits only: ``\d`` would also accept other Unicode digits (e.g. Arabic-
+# Indic), which must not become a tweet id or an output directory name.
 # A tweet URL/path carries the id in a ``/status/<digits>`` segment. Match the
 # segment anywhere in the string so both full URLs and bare paths resolve, and
 # capture the trailing digit run (ignoring any ``?query``/``#fragment`` suffix).
-_STATUS_ID_RE = re.compile(r"/status(?:es)?/(\d+)")
+_STATUS_ID_RE = re.compile(r"/status(?:es)?/([0-9]+)")
 
 # A raw tweet id is an unadorned run of digits.
-_TWEET_ID_RE = re.compile(r"^\d+$")
+_TWEET_ID_RE = re.compile(r"^[0-9]+$")
 
 # An X handle is 1-15 chars of ASCII letters, digits, or underscore. The
 # optional leading ``@`` is stripped before this pattern is applied.
