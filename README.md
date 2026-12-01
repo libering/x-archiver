@@ -295,6 +295,15 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   content-discovery / resolver layer, not an archiving layer: it turns tweets
   that are invisible to an unauthenticated crawler into concrete URLs that a
   WARC-capable tool (e.g. ArchiveBot) can then grab for WBM-grade playback.
+- **What an unauthenticated crawler can and cannot get.** A plain HTTP fetch
+  of a single post URL or a profile page does return content without login
+  (a 2026 measurement by twitterapi.io: 30/30 posts and 10/10 profiles, about
+  five recent original posts per profile and no reposts). Replies, media and
+  search tabs redirect to the login screen, and a post page carries only a
+  few replies. The `cdn.syndication.twimg.com` single-tweet endpoint also
+  exists but is incomplete and unreliable under load. This tool packages those
+  scattered paths into one structured result; it does not make timelines,
+  full reply threads or reposts available without login.
 - **User timeline is not live-verified** (enhanced/twscrape path; needs a
   disposable-account cookie). The production claim is the login-free path only.
 - **FxEmbed single-point dependency.** The login-free path relies solely on

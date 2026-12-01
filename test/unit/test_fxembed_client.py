@@ -234,7 +234,7 @@ def test_get_thread_v2_uses_v2_path_and_returns_raw_dict() -> None:
 
 
 def test_get_thread_v2_raises_on_non_2xx() -> None:
-    """A non-2xx v2 response fails fast via raise_for_status (no masking)."""
+    """A non-2xx v2 response fails fast as ApiFailureError (no masking)."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, json={"code": 500})
@@ -243,5 +243,5 @@ def test_get_thread_v2_raises_on_non_2xx() -> None:
     http_client = httpx.Client(base_url=FxEmbedClient.BASE, transport=transport)
     client = FxEmbedClient(client=http_client)
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(ApiFailureError):
         client.get_thread_v2("20")

@@ -436,6 +436,8 @@ class UnsafeContentError(ArchiverError): ...        # security guard (path trave
 - **Single-target** (`archive_tweet`): any exception propagates and is logged with a clear reason, then the process exits non-zero (R10.1).
 - **Batch timeline** (`archive_user_timeline`): a per-item failure is caught, recorded into a `FailureSummary`, and iteration continues; the summary is emitted at the end (R10.2, R10.3).
 - `MissingCookieError` is raised when a provided `cookies.json` lacks `auth_token` or `ct0` (R5.3).
+- **FxEmbed transport failures.** All three client calls (`get_status`, `get_thread_v2`, `get_user`) go through one `_request` method. A connection error, timeout, non-JSON body or non-object body raises `ApiFailureError("FxEmbed unavailable; login-free path cannot proceed (...)")` with the cause chained, so the CLI exits non-zero with one clear line instead of a raw httpx/JSON traceback.
+- **v2 thread route code mapping.** `get_thread_v2` maps the body's `code` through the same `_raise_for_code` as the legacy route (the v2 envelope's `status` plays the role of `tweet`): 401 -> `PrivateTweetError`, 404 -> `TweetNotFoundError`, a 404 with null `status` -> `DeletedTweetError`, 500 and other codes -> `ApiFailureError`. The v2 route returns the same null `status` for a deleted and a never-existing id, so that message says "deleted or does not exist". An earlier version used `raise_for_status()` here, which leaked `httpx.HTTPStatusError` on the main `fetch_tweet` path; it was found and fixed during hardening.
 
 ### Security hardening (defense-in-depth on untrusted content)
 

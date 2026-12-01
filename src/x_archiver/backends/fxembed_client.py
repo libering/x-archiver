@@ -111,9 +111,18 @@ class FxEmbedClient:
         status-only envelope. Non-2xx responses fail fast via
         ``httpx.Response.raise_for_status``.
         """
-        response = self._client.get(f"/2/thread/{tweet_id}")
-        response.raise_for_status()
-        return response.json()
+        payload = self._request(f"/2/thread/{tweet_id}")
+        # The v2 envelope carries the focal tweet under "status" (null when the
+        # tweet is deleted), so reuse the shared code mapping by presenting it
+        # in the legacy FxEmbedResponse shape.
+        self._raise_for_code(
+            FxEmbedResponse(
+                code=payload.get("code", 200),
+                message=payload.get("message", ""),
+                tweet=payload.get("status"),
+            )
+        )
+        return payload
 
     def get_user(self, screen_name: str) -> dict:
         """Fetch a user profile via ``/:screen_name`` (R3.3).
@@ -122,16 +131,40 @@ class FxEmbedClient:
         endpoints, so the raw JSON dict is returned for the backend to map.
         Non-2xx responses fail fast via ``httpx.Response.raise_for_status``.
         """
-        response = self._client.get(f"/{screen_name}")
-        response.raise_for_status()
-        return response.json()
+        payload = self._request(f"/{screen_name}")
+        code = payload.get("code", 200)
+        if code != 200:
+            raise ApiFailureError(
+                f"FxEmbed returned code {code} for user {screen_name!r}"
+            )
+        return payload
+
+    def _request(self, path: str) -> dict:
+        """GET ``path`` and return its JSON object, or fail fast (R10.1).
+
+        FxEmbed reports errors in a JSON body that carries the real status
+        code, so a non-2xx HTTP status is not raised here; callers map the
+        body's ``code``. Only a service that is unreachable, slow, or not
+        speaking JSON is reported as unavailable, so the user gets one clear
+        reason instead of a raw httpx/JSON traceback.
+        """
+        unavailable = f"FxEmbed unavailable; login-free path cannot proceed ({path})"
+        try:
+            response = self._client.get(path)
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise ApiFailureError(unavailable) from error
+        if not isinstance(payload, dict):
+            raise ApiFailureError(unavailable)
+        # A body without its own code falls back to the HTTP status.
+        payload.setdefault("code", response.status_code)
+        return payload
 
     def _get(self, path: str) -> FxEmbedResponse:
         """Perform a status/thread GET and centralize response-code handling."""
-        response = self._client.get(path)
-        payload = response.json()
+        payload = self._request(path)
         parsed = FxEmbedResponse(
-            code=payload.get("code", response.status_code),
+            code=payload["code"],  # always present: _request fills it in
             message=payload.get("message", ""),
             tweet=payload.get("tweet"),
         )
@@ -156,7 +189,7 @@ class FxEmbedClient:
         if response.code == 404:
             if _is_deleted(response.tweet):
                 raise DeletedTweetError(
-                    f"tweet is deleted (404 {response.message}, tombstone/null)"
+                    f"tweet is deleted or does not exist (404 {response.message})"
                 )  # R9.5
             raise TweetNotFoundError(
                 f"tweet not found (404 {response.message})"
