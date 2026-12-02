@@ -153,6 +153,8 @@ class Tweet:
     # not an original). Mapped so they are downloaded and listed like any other.
     quote_media: Media | None = None
     card_image: Photo | None = None
+    # Preview image of a link card shown inside the quoted tweet.
+    quote_card_image: Photo | None = None
     article: Article | None = None
 
 

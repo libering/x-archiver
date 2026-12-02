@@ -76,3 +76,22 @@ def test_collectors_include_quote_media_and_card_image() -> None:
     assert urls.count(PHOTO["url"]) == 2  # own photo + quoted photo
     assert card_url in urls
     assert _collect_videos([tweet]) == []
+
+
+def test_quoted_tweets_own_card_image_is_collected() -> None:
+    """A quote whose quoted tweet carries a link card (found live: card_img missing)."""
+    card_url = "https://pbs.twimg.com/card_img/2128111418981449728/rGh8iwFy?format=jpg&name=800x419"
+    quote = {**_quote({}), "card": {"image": {"url": card_url, "width": 800, "height": 419}}}
+    tweet = map_v2_status(_status(quote=quote))
+    assert card_url in [p.url for p in _collect_photos([tweet])]
+
+
+def test_outer_and_quoted_cards_are_both_collected() -> None:
+    outer = "https://pbs.twimg.com/card_img/1/outer?format=jpg"
+    inner = "https://pbs.twimg.com/card_img/2/inner?format=jpg"
+    quote = {**_quote({}), "card": {"image": {"url": inner, "width": 1, "height": 1}}}
+    tweet = map_v2_status(
+        _status(quote=quote, card={"image": {"url": outer, "width": 1, "height": 1}})
+    )
+    urls = [p.url for p in _collect_photos([tweet])]
+    assert outer in urls and inner in urls

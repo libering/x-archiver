@@ -112,6 +112,7 @@ def map_v2_status(obj: dict[str, Any]) -> Tweet:
         poll_raw=obj.get("poll"),
         quote_media=map_quote_media(obj.get("quote")),
         card_image=map_card_image(obj.get("card")),
+        quote_card_image=map_card_image((obj.get("quote") or {}).get("card")),
         article=map_article(obj.get("article")),
     )
 
