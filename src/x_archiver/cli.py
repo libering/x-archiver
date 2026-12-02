@@ -66,7 +66,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         target = resolver.resolve(args.target)
         backend = select_backend(cookies_path=args.cookies)
-        archiver = Archiver(backend, args.output, Writers.default())
+        archiver = Archiver(
+            backend,
+            args.output,
+            Writers.default(),
+            include_video_urls=args.include_video,
+        )
         return _dispatch(archiver, target, args)
     except ArchiverError as error:
         # Fail fast for a single Target: log a clear reason and exit non-zero
@@ -105,6 +110,14 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="PATH",
         help="Path to cookies.json to enable enhanced (timeline) mode.",
+    )
+    parser.add_argument(
+        "--include-video",
+        action="store_true",
+        help=(
+            "Also add video/GIF direct URLs to the ArchiveBot list. Off by default "
+            "because video files are large; they are always in the video URL list."
+        ),
     )
     parser.add_argument(
         "--limit",

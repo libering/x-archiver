@@ -113,10 +113,19 @@ class Archiver:
     a single Target, record-and-continue for a batch.
     """
 
-    def __init__(self, backend: Backend, output_dir: str, writers: Writers) -> None:
+    def __init__(
+        self,
+        backend: Backend,
+        output_dir: str,
+        writers: Writers,
+        include_video_urls: bool = False,
+    ) -> None:
         """Store the fetch backend, base output directory, and writer bundle."""
         self._backend = backend
         self._output_dir = output_dir
+        # Video files are large, so their direct URLs are added to the ArchiveBot
+        # list only on request; they are always recorded in the video URL list.
+        self._include_video_urls = include_video_urls
         self._writers = writers
 
     def archive_tweet(self, target: TweetTarget) -> None:
@@ -211,8 +220,11 @@ class Archiver:
         self._writers.json_writer.write(subdir, tweets, user)
         self._writers.image_downloader.download(subdir, photos)
         self._writers.video_url_list_writer.write(subdir, videos, tweet_urls)
+        archivebot_urls = tweet_urls + image_urls
+        if self._include_video_urls:
+            archivebot_urls += [video.url for video in videos]
         self._writers.archivebot_url_list_writer.write(
-            subdir, tweet_urls + image_urls
+            subdir, archivebot_urls
         )
 
 

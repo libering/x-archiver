@@ -116,6 +116,7 @@ Run `x-archiver --help` for the built-in help.
 | `<target>` | What to archive. Accepts several forms (see below). |
 | `-o`, `--output DIR` | Output directory for artifacts (default: `out`). |
 | `--cookies PATH` | Path to a `cookies.json` file. Providing this **switches on enhanced mode**. |
+| `--include-video` | Also add video/GIF direct URLs to the ArchiveBot list. **Off by default** because video files are large; the URLs are always recorded in `video-urls.txt`, and no video is ever downloaded by this tool. |
 | `--limit N` | Maximum number of timeline tweets to fetch. **Enhanced mode only**; ignored (with an info log) for a tweet or a login-free profile. |
 
 ### Accepted target forms
