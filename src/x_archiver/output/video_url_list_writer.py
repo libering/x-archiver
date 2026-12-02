@@ -17,8 +17,18 @@ VIDEO_URL_LIST_FILENAME = "video-urls.txt"
 class VideoUrlListWriter:
     """Write video direct links + tweet URLs to a plain-text list (no download)."""
 
-    def write(self, subdir: str, videos: list[Video], tweet_urls: list[str]) -> str:
-        """Write video URLs then tweet URLs to ``video-urls.txt``; return path.
+    def write(
+        self,
+        subdir: str,
+        videos: list[Video],
+        tweet_urls: list[str],
+        external_urls: list[str] | None = None,
+    ) -> str:
+        """Write video, external-media and tweet URLs to ``video-urls.txt``.
+
+        ``external_urls`` are media hosted off X (for example a YouTube embed), recorded
+        exactly as the API gave them and, like videos, never fetched.
+
 
         Each ``Video.url`` is treated as a single direct link (R7.3); no
         multi-bitrate handling and no download is attempted (R7.2). Tweet URLs
@@ -27,7 +37,8 @@ class VideoUrlListWriter:
         set per Target (R1.1).
         """
         # Validate before touching the disk: a bad URL must not leave a partial list.
-        lines = [ensure_single_line_url(url) for url in [v.url for v in videos] + list(tweet_urls)]
+        urls = [v.url for v in videos] + list(external_urls or []) + list(tweet_urls)
+        lines = [ensure_single_line_url(url) for url in urls]
         os.makedirs(subdir, exist_ok=True)
         path = os.path.join(subdir, VIDEO_URL_LIST_FILENAME)
         with open(path, "w", encoding="utf-8") as handle:

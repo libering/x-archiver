@@ -215,16 +215,20 @@ class Archiver:
         photos = _collect_photos(tweets)
         videos = _collect_videos(tweets)
         tweet_urls = _collect_tweet_urls(tweets)
-        image_urls = [photo.url for photo in photos]
+        # Video thumbnails are downloaded with the other images but are not
+        # handed to ArchiveBot, so the two lists are kept apart.
+        to_download = _unique_by_url(photos + _collect_thumbnails(tweets))
 
         self._writers.json_writer.write(subdir, tweets, user)
-        self._writers.image_downloader.download(subdir, photos)
-        self._writers.video_url_list_writer.write(subdir, videos, tweet_urls)
-        archivebot_urls = tweet_urls + image_urls
+        self._writers.image_downloader.download(subdir, to_download)
+        self._writers.video_url_list_writer.write(
+            subdir, videos, tweet_urls, external_urls=_collect_external_urls(tweets)
+        )
+        archivebot_urls = tweet_urls + [photo.url for photo in photos]
         if self._include_video_urls:
             archivebot_urls += [video.url for video in videos]
         self._writers.archivebot_url_list_writer.write(
-            subdir, archivebot_urls
+            subdir, list(dict.fromkeys(archivebot_urls))
         )
 
 
@@ -267,6 +271,46 @@ def _collect_videos(tweets: Iterable[Tweet]) -> list[Video]:
         if tweet.quote_media is not None:
             videos.extend(tweet.quote_media.videos)
     return videos
+
+
+def _collect_thumbnails(tweets: Iterable[Tweet]) -> list[Photo]:
+    """Collect the thumbnail of every video/GIF, including quoted tweets' videos.
+
+    The thumbnail is a scaled still frame, so its size is unknown (0) and it is
+    mapped to a ``Photo`` only so the normal image download can fetch it.
+    """
+    return [
+        Photo(type="photo", url=video.thumbnail_url, width=0, height=0)
+        for video in _collect_videos(tweets)
+        if video.thumbnail_url
+    ]
+
+
+def _collect_external_urls(tweets: Iterable[Tweet]) -> list[str]:
+    """Collect URLs of media hosted off X (e.g. a YouTube embed), as given.
+
+    Any site is accepted, but only ``http(s)`` URLs; these are recorded in the
+    video URL list and never fetched, so the download allow-list is unaffected.
+    """
+    urls: list[str] = []
+    for tweet in tweets:
+        for media in (tweet.media, tweet.quote_media):
+            external = media.external_raw if media is not None else None
+            url = external.get("url") if isinstance(external, dict) else None
+            if isinstance(url, str) and url.startswith(("http://", "https://")):
+                urls.append(url)
+    return list(dict.fromkeys(urls))
+
+
+def _unique_by_url(photos: list[Photo]) -> list[Photo]:
+    """Drop repeated URLs (first wins) so one image is not downloaded twice."""
+    seen: set[str] = set()
+    unique: list[Photo] = []
+    for photo in photos:
+        if photo.url not in seen:
+            seen.add(photo.url)
+            unique.append(photo)
+    return unique
 
 
 def _collect_tweet_urls(tweets: Iterable[Tweet]) -> list[str]:

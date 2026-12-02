@@ -71,7 +71,7 @@ class _RecordingWriters:
                 return []
 
         class _Video:
-            def write(self, subdir, videos, tweet_urls):
+            def write(self, subdir, videos, tweet_urls, external_urls=None):
                 outer.video_calls.append((subdir, videos, tweet_urls))
                 return subdir
 
@@ -221,7 +221,12 @@ def test_archive_tweet_invokes_all_four_writers(tmp_path) -> None:
     assert user is None
 
     # Media was collected from the tweet for the image + video writers.
-    assert [p.url for p in writers.image_calls[0][1]] == [PHOTO_URL]
+    # The photo plus the video's thumbnail are downloaded; the thumbnail is not
+    # handed to ArchiveBot (checked below).
+    assert [p.url for p in writers.image_calls[0][1]] == [
+        PHOTO_URL,
+        "https://pbs.twimg.com/thumb.jpg",
+    ]
     assert [v.url for v in writers.video_calls[0][1]] == [DIRECT_MP4_URL]
 
     # ArchiveBot list carries tweet URLs then image URLs.

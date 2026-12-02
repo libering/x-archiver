@@ -330,6 +330,11 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   thread around the tweet you ask for, not necessarily the whole thread (one test
   thread returned 31 tweets from its first tweet but 41 from its last). To get a
   long thread in full, pass the URL of its last tweet and check the count.
+- **Video thumbnails are saved, videos are not.** Each video/GIF's still-frame
+  thumbnail is downloaded next to the other images (it is not added to the
+  ArchiveBot list). Media embedded from another site, such as a YouTube player, is
+  recorded as a URL in `video-urls.txt` only; it is neither downloaded nor added to
+  the ArchiveBot list.
 - **Link cards are saved as a scaled preview only.** The preview image of a link
   card is downloaded (it is a smaller preview, not an original), but the page the
   card points to is not archived. Polls are kept as raw data and not processed.
