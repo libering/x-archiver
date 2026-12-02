@@ -105,6 +105,10 @@ x-archiver <target> [-o OUTPUT_DIR] [--cookies cookies.json] [--limit N]
 
 Run `x-archiver --help` for the built-in help.
 
+> **Quote the target in PowerShell.** Share links carry `&` (e.g. `?t=...&s=20`) and handles start with `@`; PowerShell treats both
+> specially, so an unquoted target fails before the tool even starts (`The ampersand (&) character is not allowed`).
+> Write `x-archiver "https://x.com/user/status/123?t=abc&s=20"` and `x-archiver "@user"`.
+
 ### Arguments
 
 | Argument | Meaning |
