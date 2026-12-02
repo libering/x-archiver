@@ -13,7 +13,7 @@ with no real network access.
 """
 
 import os
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -24,6 +24,8 @@ from x_archiver.output.safety import ensure_allowed_media_url, safe_path_compone
 # Upper bound on one image. Original-resolution X photos are well under this;
 # the cap stops an untrusted response from exhausting memory or disk.
 MAX_IMAGE_BYTES = 100 * 1024 * 1024
+
+_IMAGE_FORMATS = frozenset({"jpg", "jpeg", "png", "gif", "webp"})
 
 
 class ImageDownloader:
@@ -90,8 +92,15 @@ def _media_basename(url: str) -> str:
     The query string is dropped by parsing only the URL path component, so the
     ``?name=orig`` marker never leaks into the saved filename.
     """
-    path = urlsplit(url).path
-    return os.path.basename(path)
+    parts = urlsplit(url)
+    name = os.path.basename(parts.path)
+    # Card images carry the type in ``?format=jpg`` instead of the file name.
+    # Only a known image type is used, so the query cannot choose the name.
+    if "." not in name:
+        fmt = parse_qs(parts.query).get("format", [""])[0].lower()
+        if fmt in _IMAGE_FORMATS:
+            name = f"{name}.{fmt}"
+    return name
 
 
 def _resolve_filenames(urls: list[str]) -> list[str]:

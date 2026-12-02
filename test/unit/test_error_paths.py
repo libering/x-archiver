@@ -64,3 +64,24 @@ def test_url_list_rejects_embedded_whitespace(writer_cls, bad: str, tmp_path) ->
 def test_video_list_rejects_embedded_newline(tmp_path) -> None:
     with pytest.raises(UnsafeContentError):
         VideoUrlListWriter().write(str(tmp_path), [], ["https://x.com/a/1\nhttps://evil.example/p"])
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://pbs.twimg.com/card_img/1/-SEAO1Gd?format=jpg&name=800x419", "-SEAO1Gd.jpg"),
+        ("https://pbs.twimg.com/card_img/1/abc?format=png&name=small", "abc.png"),
+        ("https://pbs.twimg.com/media/AAA.jpg?name=orig", "AAA.jpg"),  # already has one
+    ],
+)
+def test_filename_gets_extension_from_format_parameter(url: str, expected: str) -> None:
+    from x_archiver.output.image_downloader import _resolve_filenames
+
+    assert _resolve_filenames([url]) == [expected]
+
+
+def test_unknown_format_parameter_is_not_used_as_an_extension() -> None:
+    from x_archiver.output.image_downloader import _resolve_filenames
+
+    # an attacker-chosen value must not become part of the filename
+    assert _resolve_filenames(["https://pbs.twimg.com/card_img/1/abc?format=../../x"]) == ["abc"]

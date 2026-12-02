@@ -106,3 +106,33 @@ def _map_video(raw: dict[str, Any]) -> Video:
         format=raw["format"],
         duration=raw.get("duration"),
     )
+
+
+def map_quote_media(quote: dict[str, Any] | None) -> Media | None:
+    """Map the media of a quoted tweet (``quote.media``) onto ``Media``.
+
+    A quoted tweet carries its photos/videos under its own ``media`` object, in
+    the same shape as a normal tweet, so the existing mapper is reused. Returns
+    ``None`` when there is no quote or the quoted tweet has no media.
+    """
+    if not quote:
+        return None
+    return map_media(quote.get("media"))
+
+
+def map_card_image(card: dict[str, Any] | None) -> Photo | None:
+    """Map a link card's preview image (``card.image``) onto a ``Photo``.
+
+    The card image is a scaled preview (for example 800x419), not an original, and
+    its URL has no ``?name=orig``. Returns ``None`` when there is no card or the
+    card carries no image.
+    """
+    image = (card or {}).get("image")
+    if not image or not image.get("url"):
+        return None
+    return Photo(
+        type="photo",
+        url=image["url"],
+        width=image.get("width", 0),
+        height=image.get("height", 0),
+    )

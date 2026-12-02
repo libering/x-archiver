@@ -231,6 +231,12 @@ def _collect_photos(tweets: Iterable[Tweet]) -> list[Photo]:
     for tweet in tweets:
         if tweet.media is not None:
             photos.extend(tweet.media.photos)
+        # Also what the page shows beyond ``media``: the quoted tweet's
+        # photos and the link card's preview image.
+        if tweet.quote_media is not None:
+            photos.extend(tweet.quote_media.photos)
+        if tweet.card_image is not None:
+            photos.append(tweet.card_image)
     return photos
 
 
@@ -240,6 +246,8 @@ def _collect_videos(tweets: Iterable[Tweet]) -> list[Video]:
     for tweet in tweets:
         if tweet.media is not None:
             videos.extend(tweet.media.videos)
+        if tweet.quote_media is not None:
+            videos.extend(tweet.quote_media.videos)
     return videos
 
 

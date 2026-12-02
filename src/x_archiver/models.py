@@ -127,6 +127,11 @@ class Tweet:
     # placeholders retained without full processing (R8.3)
     quote_raw: dict | None = None
     poll_raw: dict | None = None
+    # Media shown on the page but not carried in ``media``: the photos/videos of
+    # the quoted tweet, and the preview image of a link card (a scaled preview,
+    # not an original). Mapped so they are downloaded and listed like any other.
+    quote_media: Media | None = None
+    card_image: Photo | None = None
 
 
 @dataclass
