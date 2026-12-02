@@ -320,6 +320,10 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   (e.g. vxTwitter, self-hosted FxEmbed) can be added later. No second login-free
   backend ships in the MVP by design.
 - **Replies by others are not fully captured** — only the author self-thread.
+- **A long self-thread may come back incomplete.** FxEmbed returns a window of the
+  thread around the tweet you ask for, not necessarily the whole thread (one test
+  thread returned 31 tweets from its first tweet but 41 from its last). To get a
+  long thread in full, pass the URL of its last tweet and check the count.
 - **Link cards are saved as a scaled preview only.** The preview image of a link
   card is downloaded (it is a smaller preview, not an original), but the page the
   card points to is not archived. Polls are kept as raw data and not processed.

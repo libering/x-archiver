@@ -229,12 +229,14 @@ class Archiver:
 
 
 def _thread_tweets(thread: Thread) -> list[Tweet]:
-    """Flatten a ``Thread`` into ``[root, *self_thread]`` in order (R3.2).
+    """Flatten a ``Thread`` into one list, oldest tweet first (R3.2).
 
     The root subject tweet leads, followed by any additional self-thread tweets,
     matching the order the writers should serialize and archive.
     """
-    return [thread.root, *thread.tweets]
+    # ``root`` is the tweet that was asked for, which is not necessarily the oldest
+    # in the thread, so write the whole thread oldest first.
+    return sorted([thread.root, *thread.tweets], key=lambda tweet: int(tweet.id))
 
 
 def _collect_photos(tweets: Iterable[Tweet]) -> list[Photo]:

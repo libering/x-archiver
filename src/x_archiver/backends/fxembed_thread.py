@@ -43,8 +43,7 @@ def map_thread(raw: dict[str, Any]) -> Thread:
     ``raw`` is the ``{ status, thread, author, code }`` v2 envelope; the caller
     handles response-code checking. Design choice, kept stable so downstream
     tests can rely on it: ``root`` is the subject tweet (mapped from ``status``)
-    and ``tweets`` holds ONLY the *additional* self-thread tweets — i.e.
-    ``thread[1:]`` — because ``thread[0]`` duplicates the root. This yields a
+    and ``tweets`` holds every OTHER tweet of the thread, oldest first. This yields a
     non-redundant model where ``root`` + ``tweets`` is the full self-thread in
     chronological order without repeating the subject tweet.
 
@@ -52,10 +51,17 @@ def map_thread(raw: dict[str, Any]) -> Thread:
     self-thread), ``tweets`` is empty and ``root`` is the subject tweet.
     """
     root = map_v2_status(raw["status"])
-    thread_elements = raw.get("thread") or []
-    # Skip index 0: it duplicates ``status`` (confirmed thread[0].id == status.id).
-    self_thread = [map_v2_status(element) for element in thread_elements[1:]]
-    return Thread(root=root, tweets=self_thread)
+    # Do not assume where ``status`` sits in ``thread``: it is element 0 only when
+    # the thread is entered at its first tweet. Entering mid-thread puts the
+    # thread's opening tweet at index 0 and ``status`` further along. Select by
+    # id instead, and order by id (X ids increase with time).
+    others = [
+        element
+        for element in (raw.get("thread") or [])
+        if element["id"] != root.id
+    ]
+    others.sort(key=lambda element: int(element["id"]))
+    return Thread(root=root, tweets=[map_v2_status(element) for element in others])
 
 
 def map_v2_status(obj: dict[str, Any]) -> Tweet:
