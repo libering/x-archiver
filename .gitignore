@@ -15,6 +15,7 @@ dist/
 
 # Local output / archived data (root-level archive output only; the leading
 # slash anchors to repo root so it does NOT shadow the src/x_archiver/output/
+/out/
 # source package).
 /output/
 *.log
