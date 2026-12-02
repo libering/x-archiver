@@ -148,8 +148,10 @@ reason identifying the unsupported input.
 # Login-free: archive a single tweet + its author self-thread
 x-archiver https://x.com/jack/status/20 -o out
 
-# Login-free: archive a user profile (prints the enhanced-mode notice for timeline)
-x-archiver @jack -o out
+# Login-free: archive a user profile (prints the enhanced-mode notice for timeline).
+# Quote the handle: in PowerShell an unquoted @name is the splatting operator and
+# expands to nothing. A bare handle without @ also works.
+x-archiver "@jack" -o out
 
 # Enhanced: archive up to 200 timeline tweets (requires disposable-account cookies)
 x-archiver jack --cookies cookies.json --limit 200 -o out
