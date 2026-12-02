@@ -19,7 +19,7 @@ Field names and shapes are taken verbatim from the live-verified fixtures in
 
 from typing import Any
 
-from x_archiver.models import Media, Photo, User, Video
+from x_archiver.models import Article, Media, Photo, User, Video
 
 
 def map_author(raw: dict[str, Any]) -> User:
@@ -135,4 +135,43 @@ def map_card_image(card: dict[str, Any] | None) -> Photo | None:
         url=image["url"],
         width=image.get("width", 0),
         height=image.get("height", 0),
+    )
+
+
+def map_article(raw: dict[str, Any] | None) -> Article | None:
+    """Map a tweet's ``article`` (an X Article) onto ``Article``.
+
+    ``text`` joins the text of the blocks that have any; the many ``atomic`` blocks
+    (embedded media, tweets, dividers) have no text, so it is only a readable
+    approximation and the complete ``content`` is kept untouched in ``content_raw``.
+    The cover image is mapped as a ``Photo`` so it is downloaded like any other.
+    """
+    if not raw:
+        return None
+    content = raw.get("content")
+    blocks = (content or {}).get("blocks") or []
+    texts = [b["text"].strip() for b in blocks if b.get("text", "").strip()]
+    return Article(
+        id=raw.get("id"),
+        title=raw.get("title") or "",
+        preview_text=raw.get("preview_text") or "",
+        created_at=raw.get("created_at"),
+        modified_at=raw.get("modified_at"),
+        text="\n\n".join(texts),
+        cover_image=_map_article_cover(raw.get("cover_media")),
+        content_raw=content,
+    )
+
+
+def _map_article_cover(cover: dict[str, Any] | None) -> Photo | None:
+    """Map ``cover_media.media_info`` onto a ``Photo`` (original-size image)."""
+    info = (cover or {}).get("media_info") or {}
+    url = info.get("original_img_url")
+    if not url:
+        return None
+    return Photo(
+        type="photo",
+        url=url,
+        width=info.get("original_img_width", 0),
+        height=info.get("original_img_height", 0),
     )

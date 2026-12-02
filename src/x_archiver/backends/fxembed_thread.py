@@ -29,6 +29,7 @@ module ``fxembed_mappers`` ARE reused (DRY), because the ``author`` and
 from typing import Any
 
 from x_archiver.backends.fxembed_mappers import (
+    map_article,
     map_author,
     map_card_image,
     map_media,
@@ -111,6 +112,7 @@ def map_v2_status(obj: dict[str, Any]) -> Tweet:
         poll_raw=obj.get("poll"),
         quote_media=map_quote_media(obj.get("quote")),
         card_image=map_card_image(obj.get("card")),
+        article=map_article(obj.get("article")),
     )
 
 

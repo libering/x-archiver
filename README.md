@@ -320,6 +320,12 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   (e.g. vxTwitter, self-hosted FxEmbed) can be added later. No second login-free
   backend ships in the MVP by design.
 - **Replies by others are not fully captured** — only the author self-thread.
+- **X Articles are only partly captured.** The title, dates, a plain-text version of
+  the text blocks and the cover image are saved, and the full original content is
+  kept in `metadata.json`. Media and tweets embedded inside the article are not
+  downloaded, so the plain-text version is not the whole article.
+- **A reply is archived together with the tweet it replies to**, which may be by
+  another author, so the output can include more than the author's own thread.
 - **A long self-thread may come back incomplete.** FxEmbed returns a window of the
   thread around the tweet you ask for, not necessarily the whole thread (one test
   thread returned 31 tweets from its first tweet but 41 from its last). To get a

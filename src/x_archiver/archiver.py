@@ -251,6 +251,8 @@ def _collect_photos(tweets: Iterable[Tweet]) -> list[Photo]:
             photos.extend(tweet.quote_media.photos)
         if tweet.card_image is not None:
             photos.append(tweet.card_image)
+        if tweet.article is not None and tweet.article.cover_image is not None:
+            photos.append(tweet.article.cover_image)
     return photos
 
 

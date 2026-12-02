@@ -92,6 +92,27 @@ class User:
 
 
 @dataclass
+class Article:
+    """An X Article: long-form content attached to a tweet.
+
+    The tweet's own ``text`` is empty for these; everything lives here. ``text`` is
+    a readable approximation (the text of the text blocks, in order) and is NOT the
+    full article: embedded media, tweets and dividers are ``atomic`` blocks with no
+    text and exist only in ``content_raw``, which keeps the complete original
+    ``{blocks, entityMap}`` so nothing is lost. Embedded media is not downloaded.
+    """
+
+    id: str | None = None
+    title: str = ""
+    preview_text: str = ""
+    created_at: str | None = None
+    modified_at: str | None = None
+    text: str = ""
+    cover_image: "Photo | None" = None
+    content_raw: dict | None = None
+
+
+@dataclass
 class Tweet:
     """A single tweet modeled on the verified FxEmbed ``APITweet`` (R8.2).
 
@@ -132,6 +153,7 @@ class Tweet:
     # not an original). Mapped so they are downloaded and listed like any other.
     quote_media: Media | None = None
     card_image: Photo | None = None
+    article: Article | None = None
 
 
 @dataclass
