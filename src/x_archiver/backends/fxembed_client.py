@@ -24,6 +24,8 @@ The deleted case (R9.5) is checked *before* the generic 404 case so a deleted
 tweet is reported as deletion rather than a plain "not found".
 """
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import httpx
@@ -38,6 +40,13 @@ from x_archiver.errors import (
 # An identifying User-Agent is MANDATORY on every request to the API (R3.4):
 # the Archive Team wants to be a well-behaved, attributable client.
 USER_AGENT = "x-archiver/0.1 (+https://wiki.archiveteam.org)"
+
+
+# The profile endpoint intermittently answers 404 for accounts that exist (seen
+# live: 4 of 6 requests for one account), so a 404 is retried a few times
+# before it is believed. The tweet endpoints were stable and are not retried.
+PROFILE_404_RETRIES = 3
+PROFILE_RETRY_DELAY_S = 1.5
 
 
 @dataclass
@@ -64,13 +73,18 @@ class FxEmbedClient:
 
     BASE = "https://api.fxtwitter.com"
 
-    def __init__(self, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        sleeper: Callable[[float], None] = time.sleep,
+    ) -> None:
         """Build the client, ensuring the identifying User-Agent is set.
 
         A provided client keeps its own configuration but always has the
         mandatory User-Agent header applied (R3.4); the default client is
         created with that header and the API base URL.
         """
+        self._sleep = sleeper
         if client is None:
             self._client = httpx.Client(
                 base_url=self.BASE,
@@ -132,7 +146,17 @@ class FxEmbedClient:
         Non-2xx responses fail fast via ``httpx.Response.raise_for_status``.
         """
         payload = self._request(f"/{screen_name}")
-        code = payload.get("code", 200)
+        for attempt in range(1, PROFILE_404_RETRIES + 1):
+            if payload["code"] != 404:
+                break
+            self._sleep(PROFILE_RETRY_DELAY_S * attempt)
+            payload = self._request(f"/{screen_name}")
+        code = payload["code"]
+        if code == 404:
+            raise ApiFailureError(
+                f"user {screen_name!r} not found after {PROFILE_404_RETRIES} retries; "
+                "the account may not exist or be suspended, or FxEmbed is unstable"
+            )
         if code != 200:
             raise ApiFailureError(
                 f"FxEmbed returned code {code} for user {screen_name!r}"
