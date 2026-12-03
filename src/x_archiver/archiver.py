@@ -119,6 +119,7 @@ class Archiver:
         output_dir: str,
         writers: Writers,
         include_video_urls: bool = False,
+        include_links: bool = False,
     ) -> None:
         """Store the fetch backend, base output directory, and writer bundle."""
         self._backend = backend
@@ -126,6 +127,9 @@ class Archiver:
         # Video files are large, so their direct URLs are added to the ArchiveBot
         # list only on request; they are always recorded in the video URL list.
         self._include_video_urls = include_video_urls
+        # Links written in the tweets are already in metadata.json; adding them to
+        # the ArchiveBot list is opt-in so the list does not grow unasked.
+        self._include_links = include_links
         self._writers = writers
 
     def archive_tweet(self, target: TweetTarget) -> None:
@@ -227,6 +231,8 @@ class Archiver:
         archivebot_urls = tweet_urls + [photo.url for photo in photos]
         if self._include_video_urls:
             archivebot_urls += [video.url for video in videos]
+        if self._include_links:
+            archivebot_urls += _collect_links(tweets)
         self._writers.archivebot_url_list_writer.write(
             subdir, list(dict.fromkeys(archivebot_urls))
         )
@@ -311,6 +317,34 @@ def _unique_by_url(photos: list[Photo]) -> list[Photo]:
             seen.add(photo.url)
             unique.append(photo)
     return unique
+
+
+def _collect_links(tweets: Iterable[Tweet]) -> list[str]:
+    """Collect the links written in the tweets' text, expanded and de-duplicated.
+
+    Reads the ``url`` entries of ``raw_text.facets`` (not media pages, mentions or
+    hashtags) of each tweet and of the tweet it quotes, and takes ``replacement``,
+    the expanded URL, so no ``t.co`` address is returned. Shorteners such as
+    ``bbc.in`` stay as expanded: following them is URLTeam's job, and doing it here
+    would mean requesting arbitrary third-party hosts. Only ``http(s)`` URLs without
+    whitespace are kept; the rest are skipped. Nothing here makes a request.
+    """
+    links: list[str] = []
+    for tweet in tweets:
+        sources = (tweet.raw_text, (tweet.quote_raw or {}).get("raw_text"))
+        for raw_text in sources:
+            for facet in (raw_text or {}).get("facets") or []:
+                url = facet.get("replacement") if facet.get("type") == "url" else None
+                if _is_listable_link(url):
+                    links.append(url)
+    return list(dict.fromkeys(links))
+
+
+def _is_listable_link(url: object) -> bool:
+    """True for an ``http(s)`` URL that fits on one list line."""
+    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        return False
+    return not any(ch.isspace() or ord(ch) < 0x20 for ch in url)
 
 
 def _collect_tweet_urls(tweets: Iterable[Tweet]) -> list[str]:

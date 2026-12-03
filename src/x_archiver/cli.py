@@ -71,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             args.output,
             Writers.default(),
             include_video_urls=args.include_video,
+            include_links=args.include_links,
         )
         return _dispatch(archiver, target, args)
     except ArchiverError as error:
@@ -117,6 +118,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "Also add video/GIF direct URLs to the ArchiveBot list. Off by default "
             "because video files are large; they are always in the video URL list."
+        ),
+    )
+    parser.add_argument(
+        "--include-links",
+        action="store_true",
+        help=(
+            "Also add the links written in the tweets (expanded, not t.co) to the "
+            "ArchiveBot list. Off by default; they are always in metadata.json. "
+            "Shortened links are not resolved."
         ),
     )
     parser.add_argument(

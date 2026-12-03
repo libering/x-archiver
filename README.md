@@ -117,6 +117,7 @@ Run `x-archiver --help` for the built-in help.
 | `-o`, `--output DIR` | Output directory for artifacts (default: `out`). |
 | `--cookies PATH` | Path to a `cookies.json` file. Providing this **switches on enhanced mode**. |
 | `--include-video` | Also add video/GIF direct URLs to the ArchiveBot list. **Off by default** because video files are large; the URLs are always recorded in `video-urls.txt`, and no video is ever downloaded by this tool. |
+| `--include-links` | Also add the links written in the tweets (and in the tweet they quote) to the ArchiveBot list, as expanded URLs, never `t.co`. **Off by default**; the links are always in `metadata.json`. Shortened links (for example `bbc.in`) are listed as the API expanded them and are **not resolved**. Nothing is ever fetched from them. |
 | `--limit N` | Maximum number of timeline tweets to fetch. **Enhanced mode only**; ignored (with an info log) for a tweet or a login-free profile. |
 
 ### Accepted target forms
@@ -330,6 +331,11 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   thread around the tweet you ask for, not necessarily the whole thread (one test
   thread returned 31 tweets from its first tweet but 41 from its last). To get a
   long thread in full, pass the URL of its last tweet and check the count.
+- **Shortened links are not resolved.** Links in a tweet are listed as the API
+  expanded them, and a link such as `bbc.in/...` is a shortener, not the final page.
+  Following shorteners means requesting arbitrary third-party hosts, which this tool
+  does not do; resolving them is what Archive Team's
+  [URLTeam](https://wiki.archiveteam.org/index.php/URLTeam) project is for.
 - **Video thumbnails are saved, videos are not.** Each video/GIF's still-frame
   thumbnail is downloaded next to the other images (it is not added to the
   ArchiveBot list). Media embedded from another site, such as a YouTube player, is
