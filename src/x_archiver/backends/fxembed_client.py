@@ -35,6 +35,7 @@ from x_archiver.errors import (
     DeletedTweetError,
     PrivateTweetError,
     TweetNotFoundError,
+    UnavailableTweetError,
 )
 
 # An identifying User-Agent is MANDATORY on every request to the API (R3.4):
@@ -202,6 +203,11 @@ class FxEmbedClient:
         The deleted-tweet case (R9.5) is checked before the generic 404 so a
         tombstone / null tweet is reported as deletion, not a plain not-found.
         """
+        # A tombstone says why the tweet cannot be shown; trust its ``reason``
+        # over the HTTP code (a private tweet came back as 404, not 401).
+        if _is_tombstone(response.tweet):
+            _raise_for_tombstone(response.tweet)
+
         if response.code == 200:
             return  # successful fetch (R9.1)
 
@@ -231,7 +237,29 @@ class FxEmbedClient:
 
 
 def _is_deleted(tweet: dict | None) -> bool:
-    """Return True when a 404's ``tweet`` marks deletion (null/tombstone) (R9.5)."""
-    if tweet is None:
-        return True
-    return tweet.get("type") == "tombstone"
+    """Return True when a 404 carries no tweet at all (deleted or never existed)."""
+    return tweet is None
+
+
+def _is_tombstone(tweet: dict | None) -> bool:
+    """Return True for an FxEmbed tombstone placeholder."""
+    return isinstance(tweet, dict) and tweet.get("type") == "tombstone"
+
+
+def _raise_for_tombstone(tombstone: dict) -> None:
+    """Raise the error that matches a tombstone's ``reason``.
+
+    ``private`` -> ``PrivateTweetError``, ``deleted`` -> ``DeletedTweetError``,
+    anything else (``suspended``, ``unavailable`` or an unknown reason) ->
+    ``UnavailableTweetError``. The API's own message is kept in the text.
+    """
+    reason = tombstone.get("reason") or "unknown"
+    detail = tombstone.get("message") or ""
+    if reason == "private":
+        raise PrivateTweetError(
+            f"tweet is from a private (protected) account; this login-free tool "
+            f"cannot read it ({detail})"
+        )
+    if reason == "deleted":
+        raise DeletedTweetError(f"tweet was deleted ({detail})")
+    raise UnavailableTweetError(f"tweet is unavailable (reason: {reason}; {detail})")

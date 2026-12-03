@@ -38,6 +38,11 @@ class DeletedTweetError(ArchiverError):
     """Raised when FxEmbed returns 404 with a null/tombstone tweet (R9.5)."""
 
 
+class UnavailableTweetError(ArchiverError):
+    """Raised when a tweet exists but cannot be shown (for example a suspended
+    account), as reported by the ``reason`` of an FxEmbed tombstone."""
+
+
 class ApiFailureError(ArchiverError):
     """Raised when FxEmbed returns 500 API_FAIL (upstream failure) (R9.4)."""
 

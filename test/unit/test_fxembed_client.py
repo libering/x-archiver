@@ -24,6 +24,7 @@ from x_archiver.errors import (
     DeletedTweetError,
     PrivateTweetError,
     TweetNotFoundError,
+    UnavailableTweetError,
 )
 
 
@@ -119,14 +120,18 @@ def test_404_with_null_tweet_raises_deleted_error() -> None:
         client.get_status("20")
 
 
-def test_404_with_tombstone_tweet_raises_deleted_error() -> None:
-    """404 with a tombstone placeholder is treated as deletion (R9.5)."""
+def test_404_with_reasonless_tombstone_is_unavailable_not_deleted() -> None:
+    """A tombstone without a ``reason`` is not assumed to be a deletion.
+
+    Assuming deletion is what mislabelled a live private tweet as "deleted";
+    without a reason the honest report is "unavailable, reason unknown".
+    """
     client = _client_returning(
         {"code": 404, "message": "NOT_FOUND", "tweet": {"type": "tombstone"}},
         status_code=404,
     )
 
-    with pytest.raises(DeletedTweetError):
+    with pytest.raises(UnavailableTweetError, match="unknown"):
         client.get_status("20")
 
 
