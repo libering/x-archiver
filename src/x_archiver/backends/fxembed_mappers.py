@@ -19,7 +19,7 @@ Field names and shapes are taken verbatim from the live-verified fixtures in
 
 from typing import Any
 
-from x_archiver.models import Article, Media, Photo, User, Video
+from x_archiver.models import Article, Media, Photo, UnavailableTweet, User, Video
 
 
 def map_author(raw: dict[str, Any]) -> User:
@@ -174,4 +174,19 @@ def _map_article_cover(cover: dict[str, Any] | None) -> Photo | None:
         url=url,
         width=info.get("original_img_width", 0),
         height=info.get("original_img_height", 0),
+    )
+
+
+def is_tombstone(obj: Any) -> bool:
+    """True for an FxEmbed tombstone: a placeholder for a tweet it cannot show."""
+    return isinstance(obj, dict) and obj.get("type") == "tombstone"
+
+
+def map_unavailable(tombstone: dict[str, Any]) -> UnavailableTweet:
+    """Record a tombstone as an ``UnavailableTweet`` (it has no text or author)."""
+    return UnavailableTweet(
+        id=tombstone.get("id"),
+        url=tombstone.get("url"),
+        reason=tombstone.get("reason") or "unknown",
+        message=tombstone.get("message") or "",
     )

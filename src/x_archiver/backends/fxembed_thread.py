@@ -29,11 +29,13 @@ module ``fxembed_mappers`` ARE reused (DRY), because the ``author`` and
 from typing import Any
 
 from x_archiver.backends.fxembed_mappers import (
+    is_tombstone,
     map_article,
     map_author,
     map_card_image,
     map_media,
     map_quote_media,
+    map_unavailable,
 )
 from x_archiver.models import Thread, Tweet
 
@@ -56,13 +58,19 @@ def map_thread(raw: dict[str, Any]) -> Thread:
     # the thread is entered at its first tweet. Entering mid-thread puts the
     # thread's opening tweet at index 0 and ``status`` further along. Select by
     # id instead, and order by id (X ids increase with time).
-    others = [
-        element
-        for element in (raw.get("thread") or [])
-        if element["id"] != root.id
-    ]
-    others.sort(key=lambda element: int(element["id"]))
-    return Thread(root=root, tweets=[map_v2_status(element) for element in others])
+    elements = [e for e in (raw.get("thread") or []) if e.get("id") != root.id]
+    # A tombstone (deleted, suspended, ...) has no text or author, so it is
+    # recorded as unavailable instead of being mapped as a tweet.
+    gone = [map_unavailable(e) for e in elements if is_tombstone(e)]
+    others = sorted(
+        (e for e in elements if not is_tombstone(e)),
+        key=lambda element: int(element["id"]),
+    )
+    return Thread(
+        root=root,
+        tweets=[map_v2_status(element) for element in others],
+        unavailable=gone,
+    )
 
 
 def map_v2_status(obj: dict[str, Any]) -> Tweet:
@@ -110,11 +118,21 @@ def map_v2_status(obj: dict[str, Any]) -> Tweet:
         media=map_media(obj.get("media")),
         quote_raw=obj.get("quote"),
         poll_raw=obj.get("poll"),
-        quote_media=map_quote_media(obj.get("quote")),
-        card_image=map_card_image(obj.get("card")),
-        quote_card_image=map_card_image((obj.get("quote") or {}).get("card")),
-        article=map_article(obj.get("article")),
+        **_map_beyond_media(obj),
     )
+
+
+def _map_beyond_media(obj: dict[str, Any]) -> dict[str, Any]:
+    """Map what the page shows outside ``media``: the quoted tweet's media and
+    card, the tweet's own link card, an X Article, and an unavailable quote."""
+    quote = obj.get("quote")
+    return {
+        "quote_media": map_quote_media(quote),
+        "card_image": map_card_image(obj.get("card")),
+        "quote_card_image": map_card_image((quote or {}).get("card")),
+        "quote_unavailable": map_unavailable(quote) if is_tombstone(quote) else None,
+        "article": map_article(obj.get("article")),
+    }
 
 
 def _replying_to_status_id(replying_to: Any) -> str | None:

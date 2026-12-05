@@ -92,6 +92,22 @@ class User:
 
 
 @dataclass
+class UnavailableTweet:
+    """A tweet the API could not show, recorded instead of archived.
+
+    Comes from an FxEmbed tombstone (a placeholder with no text or author), for
+    example a deleted reply inside a thread or a quoted tweet whose account is
+    suspended. ``reason`` is the API's own word (``deleted``, ``suspended``,
+    ``private``, ``unavailable``), or ``unknown`` when it gave none.
+    """
+
+    id: str | None
+    url: str | None
+    reason: str
+    message: str = ""
+
+
+@dataclass
 class Article:
     """An X Article: long-form content attached to a tweet.
 
@@ -155,6 +171,8 @@ class Tweet:
     card_image: Photo | None = None
     # Preview image of a link card shown inside the quoted tweet.
     quote_card_image: Photo | None = None
+    # Set when the quoted tweet itself is unavailable (deleted, suspended, ...).
+    quote_unavailable: UnavailableTweet | None = None
     article: Article | None = None
 
 
@@ -169,6 +187,8 @@ class Thread:
 
     root: Tweet
     tweets: list[Tweet] = field(default_factory=list)
+    # Tweets of the thread the API could not show; kept so the gap is visible.
+    unavailable: list[UnavailableTweet] = field(default_factory=list)
 
 
 def to_json_dict(model: Any) -> Any:

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from x_archiver.backends.base import Backend
-from x_archiver.models import Photo, Thread, Tweet, User, Video
+from x_archiver.models import Photo, Thread, Tweet, UnavailableTweet, User, Video
 from x_archiver.output.archivebot_url_list_writer import ArchiveBotUrlListWriter
 from x_archiver.output.image_downloader import ImageDownloader
 from x_archiver.output.json_writer import JsonWriter
@@ -143,7 +143,7 @@ class Archiver:
         thread = self._backend.fetch_tweet(target.tweet_id)
         subdir = target_subdir(self._output_dir, target)
         tweets = _thread_tweets(thread)
-        self._write_artifacts(subdir, tweets, user=None)
+        self._write_artifacts(subdir, tweets, user=None, unavailable=thread.unavailable)
 
     def archive_user_profile(self, target: UserTarget) -> None:
         """Archive a user profile only — no timeline (login-free path, R3.3).
@@ -206,7 +206,11 @@ class Archiver:
         return collected
 
     def _write_artifacts(
-        self, subdir: str, tweets: list[Tweet], user: User | None
+        self,
+        subdir: str,
+        tweets: list[Tweet],
+        user: User | None,
+        unavailable: list[UnavailableTweet] | None = None,
     ) -> None:
         """Invoke all four writers for the given tweets (single vs batch shared).
 
@@ -223,7 +227,7 @@ class Archiver:
         # handed to ArchiveBot, so the two lists are kept apart.
         to_download = _unique_by_url(photos + _collect_thumbnails(tweets))
 
-        self._writers.json_writer.write(subdir, tweets, user)
+        self._writers.json_writer.write(subdir, tweets, user, unavailable=unavailable)
         self._writers.image_downloader.download(subdir, to_download)
         self._writers.video_url_list_writer.write(
             subdir, videos, tweet_urls, external_urls=_collect_external_urls(tweets)

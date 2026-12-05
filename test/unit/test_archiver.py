@@ -61,7 +61,7 @@ class _RecordingWriters:
         outer = self
 
         class _Json:
-            def write(self, subdir, tweets, user):
+            def write(self, subdir, tweets, user, unavailable=None):
                 outer.json_calls.append((subdir, tweets, user))
                 return subdir
 
