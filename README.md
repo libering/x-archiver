@@ -1,5 +1,7 @@
 # X-Archiver
 
+[![CI](https://github.com/libering/x-archiver/actions/workflows/ci.yml/badge.svg)](https://github.com/libering/x-archiver/actions/workflows/ci.yml)
+
 X-Archiver is an MVP command-line tool built for the Archive Team to verify
 whether public content on **X** (formerly Twitter) can still be scraped and
 archived in 2026, despite X's aggressive anti-scraping measures. It is a
@@ -19,9 +21,10 @@ For **each target** it produces four archival artifacts:
 All four artifacts are written into a **per-target subdirectory** named after
 the tweet id (for a tweet target) or the screen name (for a user target).
 
-> **Status:** the login-free FxEmbed core is the demonstrable MVP and is fully
-> implemented and tested. The enhanced twscrape timeline path is
-> **experimental and unverified** — see [Enhanced mode](#enhanced-mode-optional).
+> **Status:** the login-free FxEmbed path, including user timelines, is the
+> demonstrable MVP and is implemented and tested. The enhanced twscrape path
+> (cookies, for more than the login-free limits) is **experimental and
+> unverified** — see [Enhanced mode](#enhanced-mode-optional).
 
 ---
 
@@ -33,7 +36,7 @@ the tweet id (for a tweet target) or the screen name (for a user target).
 | Credentials | none | read-only cookies (`auth_token` + `ct0`) |
 | Single tweet + author self-thread | yes | — |
 | User profile | yes | — |
-| User **timeline** | no (needs enhanced mode) | yes |
+| User **timeline** | yes (default 100 Tweets) | yes (more than the login-free limits) |
 | Risk | low | high (account may be limited/banned) |
 | Verification status | verified, tested | experimental / unverified |
 
@@ -47,7 +50,7 @@ the tweet id (for a tweet target) or the screen name (for a user target).
 | Original-resolution images | **verified (live network)** | code ready |
 | Video URL list (no download) | **verified** | code ready |
 | ArchiveBot URL list | **verified** | code ready |
-| User timeline | not supported (by design) | **code ready, NOT live-verified** |
+| User timeline | yes (default 100 Tweets, `--limit`, `--with-replies`) | **code ready, NOT live-verified** |
 
 > "code ready, NOT live-verified" = implemented and unit-tested with fakes, but
 > never run against the live network (no disposable-account cookie). The Archive
@@ -67,11 +70,9 @@ INFO: GET https://api.fxtwitter.com/2/thread/896523232098078720 "200 OK"
 INFO: GET https://pbs.twimg.com/media/DHEXH7RV0AAUwKj.jpg?name=orig "200 OK"
 exit code: 0            # out/896.../ -> + DHEXH7RV0AAUwKj.jpg (~93 KB)
 
-# user target without cookies -> profile archived + notice + non-zero exit
+# user target without cookies -> profile + timeline (default 100 Tweets)
 $ x-archiver "@jack" -o out
-INFO: GET https://api.fxtwitter.com/jack "200 OK"
-Timeline fetching requires enhanced mode. The user profile was archived; ...
-exit code: 2
+exit code: 0            # out/jack/ -> profile and timeline artifacts
 ```
 
 ---
@@ -115,10 +116,11 @@ Run `x-archiver --help` for the built-in help.
 |---|---|
 | `<target>` | What to archive. Accepts several forms (see below). |
 | `-o`, `--output DIR` | Output directory for artifacts (default: `out`). |
-| `--cookies PATH` | Path to a `cookies.json` file. Providing this **switches on enhanced mode**. |
+| `--cookies PATH` | Path to a `cookies.json` file. Providing this **switches on enhanced mode**, which is optional and only needed for more than the login-free limits. |
 | `--include-video` | Also add video/GIF direct URLs to the ArchiveBot list. **Off by default** because video files are large; the URLs are always recorded in `video-urls.txt`, and no video is ever downloaded by this tool. |
 | `--include-links` | Also add the links written in the tweets (and in the tweet they quote) to the ArchiveBot list, as expanded URLs, never `t.co`. **Off by default**; the links are always in `metadata.json`. Shortened links (for example `bbc.in`) are listed as the API expanded them and are **not resolved**. Nothing is ever fetched from them. |
-| `--limit N` | Maximum number of timeline tweets to fetch. **Enhanced mode only**; ignored (with an info log) for a tweet or a login-free profile. |
+| `--limit N` | Maximum number of timeline Tweets to fetch. Default: 100 in login-free mode. Must be 1 or more; 0 or a negative number fails before any request. Ignored (with an info log) for a tweet target. |
+| `--with-replies` | Include the user's replies in the timeline. Off by default. |
 
 ### Accepted target forms
 
@@ -138,10 +140,12 @@ reason identifying the unsupported input.
   the author self-thread via the thread endpoint, then writes the four artifacts
   into `<output>/<tweet_id>/`.
 - **User target, no cookies (login-free):** fetches the **user profile** via
-  `/:screen_name` and writes its artifacts into `<output>/<screen_name>/`. It
-  then prints a clear notice that **timeline fetching requires enhanced mode**
-  and exits non-zero. The profile is still archived; only the timeline is
-  unavailable. This is intentional — no crash, no silent failure.
+  `/:screen_name` and then the **timeline** page by page, and writes everything
+  into `<output>/<screen_name>/`. The default is 100 Tweets; change it with
+  `--limit N`. Replies are left out unless you pass `--with-replies`. Reposts
+  are recorded, with the reposting account in the `reposted_by` field. Paging
+  waits a random 1-3 s between requests. If a later page fails, the Tweets
+  already collected are kept and the failure goes in the summary.
 - **User target, with `--cookies` (enhanced):** fetches the user timeline via
   twscrape and aggregates the timeline into a single `<output>/<screen_name>/`
   subdirectory (one JSON file for all tweets, an `images/` subfolder, one video
@@ -154,12 +158,15 @@ reason identifying the unsupported input.
 # Login-free: archive a single tweet + its author self-thread
 x-archiver https://x.com/jack/status/20 -o out
 
-# Login-free: archive a user profile (prints the enhanced-mode notice for timeline).
+# Login-free: archive a user profile and its latest 100 Tweets.
 # Quote the handle: in PowerShell an unquoted @name is the splatting operator and
 # expands to nothing. A bare handle without @ also works.
 x-archiver "@jack" -o out
 
-# Enhanced: archive up to 200 timeline tweets (requires disposable-account cookies)
+# Login-free: archive up to 300 Tweets, replies included
+x-archiver "@jack" --limit 300 --with-replies -o out
+
+# Enhanced (optional): more than the login-free limits (needs disposable-account cookies)
 x-archiver jack --cookies cookies.json --limit 200 -o out
 ```
 
@@ -174,28 +181,46 @@ User-Agent for the X-Archiver application.
 Capabilities:
 
 - single **tweet**,
-- the author **self-thread**, and
-- a **user profile**.
+- the author **self-thread**,
+- a **user profile**, and
+- a paginated **user timeline** (default 100 Tweets, `--limit`, `--with-replies`).
 
-It **cannot** fetch a paginated user timeline — that is exclusively the enhanced
-path. Response codes are handled distinctly: `200` success, `401` private tweet,
+For a single tweet, if FxEmbed fails (HTTP 5xx, a connection or timeout error, or
+a 429 that persists after retries), the tool falls back to
+`cdn.syndication.twimg.com`. A 404, a private tweet or a tombstone is a real
+answer and does not trigger the fallback. Every Tweet in `metadata.json` has a
+`fetch_source` field: `fxembed`, `syndication` or `twscrape`. The syndication
+endpoint returns one tweet only, so the **thread is not fetched** on fallback.
+
+Response codes are handled distinctly: `200` success, `401` private tweet,
 `404` not found, `500` upstream API failure, and `404` with a null / tombstone
 tweet is treated as **deleted**.
 
 ## Enhanced mode (optional)
 
-Enhanced mode is activated when you pass `--cookies cookies.json`. It uses
-`twscrape` to fetch a user's **timeline** with conservative, read-only
-safeguards: a randomized 1–3s inter-request delay, a per-account soft cap in a
-15-minute window, HTTP 429 exponential backoff with account cooldown, single
-concurrency, and early stop on empty pages / high error rate.
+Enhanced mode is optional. You switch it on with `--cookies cookies.json`. It
+fetches a user's timeline through `twscrape`, using the `auth_token` and `ct0`
+cookies read-only.
 
-> ⚠️ **This path is EXPERIMENTAL and UNVERIFIED.** It was implemented against a
-> captured sample object shape but **not run against the live network**, because
-> no disposable-account cookie was available during development. Its integration
-> test is **skipped by default** (set `RUN_TWSCRAPE_IT=1` and
-> `X_ARCHIVER_TWSCRAPE_COOKIE` to a real `cookies.json` to run it). Treat
-> enhanced mode as a proof of concept until verified with a disposable account.
+Pacing in this path is basic:
+
+- a random 1-3 s delay between tweets,
+- a soft cap of 50 tweets per 15-minute window (the defaults), one request at a
+  time,
+- no HTTP 429 handling. `twscrape` doesn't expose response codes to this
+  backend, so there is no backoff and no account cooldown here.
+
+`BackoffPolicy` also has an early-stop check for empty pages and a high error
+rate, and it's unit-tested. The backend always passes it zero for both, though,
+so it never ends a run early. Treat that part as a stub.
+
+Don't forget: this path has never been run against live X. It was written from
+the field names of the installed `twscrape` package, and its sample
+(`test/spike-samples/twscrape-tweet.json`) is synthetic, not a capture. We
+never got a working disposable-account cookie (the one fresh account we tried
+was suspended within days). The integration test is skipped unless you set
+`RUN_TWSCRAPE_IT=1` and point `X_ARCHIVER_TWSCRAPE_COOKIE` at a real
+`cookies.json`. Until someone does that, consider it a sketch.
 
 ---
 
@@ -305,15 +330,18 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   WARC-capable tool (e.g. ArchiveBot) can then grab for WBM-grade playback.
 - **What an unauthenticated crawler can and cannot get.** A plain HTTP fetch
   of a single post URL or a profile page does return content without login
-  (a 2026 measurement by twitterapi.io: 30/30 posts and 10/10 profiles, about
-  five recent original posts per profile and no reposts). Replies, media and
+  (a 2026 test by twitterapi.io, a paid-API vendor: 30 of 30 post links and 10
+  of 10 profiles loaded, about five recent original posts per profile and no
+  reposts; the vendor has since shut down, so this links to an
+  [archived copy](https://web.archive.org/web/2026/https://twitterapi.io/blog/twitter-web-viewer)).
+  Replies, media and
   search tabs redirect to the login screen, and a post page carries only a
   few replies. The `cdn.syndication.twimg.com` single-tweet endpoint also
   exists but is incomplete and unreliable under load. This tool packages those
-  scattered paths into one structured result; it does not make timelines,
-  full reply threads or reposts available without login.
-- **User timeline is not live-verified** (enhanced/twscrape path; needs a
-  disposable-account cookie). The production claim is the login-free path only.
+  scattered paths into one structured result; it does not make
+  full reply threads available without login.
+- **Enhanced user timeline is not live-verified** (twscrape path; needs a
+  disposable-account cookie). The login-free path is the production claim.
 - **FxEmbed single-point dependency.** The login-free path relies solely on
   `api.fxtwitter.com`, which proxies X behind account pools (like the former
   Nitter) and may be C&D'd or silently fail. On failure the tool reports a clear
@@ -352,19 +380,41 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
 
 ## Documentation
 
-- [docs/venv-setup.md](docs/venv-setup.md) — project-local venv setup.
-- [docs/prd.md](docs/prd.md) — product requirements.
-- [docs/enhanced-mode-verification.md](docs/enhanced-mode-verification.md) — enhanced-mode live-verification checklist (pending cookie).
-- `docs/internal/` — development records (design-discussion notes); not part of the delivered tool.
+- [docs/venv-setup.md](docs/venv-setup.md): project-local venv setup.
 
-## Development
+## Testing
 
 ```bash
-ruff check .   # lint (PEP 8, import sort, naming)
-pytest         # test suite
+pip install -e ".[dev]"
+ruff check .
+pytest
 ```
 
-Both are part of the final verification gate.
+CI runs the same two commands on Python 3.11 and 3.13, on Linux and Windows.
+
+Last full local run (2026-12-24, Python 3.13.1, Windows): 341 passed, 4 skipped,
+about 70 seconds, and `ruff check` clean.
+
+Almost all of it runs offline. HTTP is mocked at the transport level
+(`httpx.MockTransport`), so parsing, mapping and file writing run for real, and
+the tests check what ends up in the output rather than whether a mock was
+called. The JSON samples in `test/spike-samples/` are API responses saved while
+building the tool, except `twscrape-tweet.json`, which is synthetic.
+
+Four tests are skipped unless you opt in:
+
+- `RUN_LIVE_IT=1 pytest test/integration/test_live_login_free.py` runs three
+  tests against the live FxEmbed and syndication endpoints. They depend on
+  specific third-party accounts and tweets, so a failure there can mean the
+  content changed and not the code.
+- `RUN_TWSCRAPE_IT=1` plus `X_ARCHIVER_TWSCRAPE_COOKIE=<path>` runs the
+  enhanced-mode test. Nobody has run it yet.
+
+Live check by hand, on the same day and without a VPN: `x-archiver
+https://x.com/jack/status/20` and `x-archiver
+https://x.com/BarackObama/status/896523232098078720` both exited cleanly. The
+second one wrote `metadata.json`, the URL lists and the original JPG (94,820
+bytes). The three live pytest tests were not part of that check.
 
 ## License
 
