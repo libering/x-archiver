@@ -1,10 +1,10 @@
 """Thin httpx wrapper for the login-free FxEmbed API (R3, R9).
 
-This module is a *transport* concern only: it performs the three login-free
-FxEmbed calls, always sends the mandatory identifying User-Agent (R3.4), and
-centralizes response-code handling so every fetch fails fast with a precise,
+This module is a *transport* concern only: it performs the login-free FxEmbed
+calls (thread, profile, timeline page), always sends the mandatory identifying
+User-Agent (R3.4), and centralizes response-code handling so every fetch fails fast with a precise,
 loggable exception (R9). It intentionally does NOT map the raw ``tweet`` dict
-onto the ``Tweet`` dataclass — that parsing lives in ``fxembed_backend`` so the
+onto the ``Tweet`` dataclass — that parsing lives in ``fxembed_thread`` so the
 uncertain schema mapping stays isolated from the stable transport layer.
 
 Response-code handling (R9) is centralized in ``_raise_for_code`` per the
@@ -34,8 +34,10 @@ from x_archiver.errors import (
     ApiFailureError,
     DeletedTweetError,
     PrivateTweetError,
+    RateLimitedError,
     TweetNotFoundError,
     UnavailableTweetError,
+    UpstreamUnavailableError,
 )
 
 # An identifying User-Agent is MANDATORY on every request to the API (R3.4):
@@ -48,6 +50,10 @@ USER_AGENT = "x-archiver/0.1 (+https://wiki.archiveteam.org)"
 # before it is believed. The tweet endpoints were stable and are not retried.
 PROFILE_404_RETRIES = 3
 PROFILE_RETRY_DELAY_S = 1.5
+
+# HTTP 429 is retried with exponential backoff: 2 s, 4 s, 8 s, then give up.
+RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_BASE_DELAY_S = 2.0
 
 
 @dataclass
@@ -96,23 +102,6 @@ class FxEmbedClient:
             client.headers["User-Agent"] = USER_AGENT
             self._client = client
 
-    def get_status(self, tweet_id: str) -> FxEmbedResponse:
-        """Fetch a single tweet via ``/status/:id`` (R3.1)."""
-        return self._get(f"/status/{tweet_id}")
-
-    def get_thread(self, tweet_id: str) -> FxEmbedResponse:
-        """Fetch a single tweet via the legacy ``/status/:id/thread`` route.
-
-        .. deprecated::
-           The 8.1 probe PROVED this legacy route silently discards the
-           self-thread array — it returns the same ``{ code, message, tweet }``
-           envelope as ``/status/:id`` with only the focal tweet. Use
-           :meth:`get_thread_v2` to obtain the real multi-tweet self-thread.
-           This method is retained only for the ``FxEmbedResponse`` envelope
-           contract and its existing response-code tests.
-        """
-        return self._get(f"/status/{tweet_id}/thread")
-
     def get_thread_v2(self, tweet_id: str) -> dict:
         """Fetch a tweet + author self-thread via the v2 route (R3.2).
 
@@ -146,12 +135,7 @@ class FxEmbedClient:
         endpoints, so the raw JSON dict is returned for the backend to map.
         Non-2xx responses fail fast via ``httpx.Response.raise_for_status``.
         """
-        payload = self._request(f"/{screen_name}")
-        for attempt in range(1, PROFILE_404_RETRIES + 1):
-            if payload["code"] != 404:
-                break
-            self._sleep(PROFILE_RETRY_DELAY_S * attempt)
-            payload = self._request(f"/{screen_name}")
+        payload = self._request_retrying_404(f"/{screen_name}", None)
         code = payload["code"]
         if code == 404:
             raise ApiFailureError(
@@ -159,42 +143,79 @@ class FxEmbedClient:
                 "the account may not exist or be suspended, or FxEmbed is unstable"
             )
         if code != 200:
-            raise ApiFailureError(
-                f"FxEmbed returned code {code} for user {screen_name!r}"
-            )
+            raise ApiFailureError(f"FxEmbed returned code {code} for user {screen_name!r}")
         return payload
 
-    def _request(self, path: str) -> dict:
+    def get_profile_statuses(self, handle: str, cursor: str | None, with_replies: bool) -> dict:
+        """Fetch one timeline page via ``/2/profile/:handle/statuses``.
+
+        ``cursor`` is sent only when not None and ``with_replies=true`` only
+        when requested. Every page retries the endpoint's intermittent 404
+        (seen live on a later page, not only the first).
+        The raw payload is returned for the timeline fetcher to map.
+        """
+        path = f"/2/profile/{handle}/statuses"
+        params: dict[str, str] = {}
+        if cursor is not None:
+            params["cursor"] = cursor
+        if with_replies:
+            params["with_replies"] = "true"
+        payload = self._request_retrying_404(path, params or None)
+        code = payload["code"]
+        if code != 200:
+            raise ApiFailureError(f"FxEmbed returned code {code} for timeline of {handle!r}")
+        return payload
+
+    def _request_retrying_404(self, path: str, params: dict | None) -> dict:
+        """GET ``path``, retrying a body ``code`` of 404 a few times.
+
+        The profile endpoints intermittently answer 404 for existing accounts,
+        so a 404 is only believed after ``PROFILE_404_RETRIES`` retries with a
+        linearly growing delay. The last payload is returned either way.
+        """
+        payload = self._request(path, params)
+        for attempt in range(1, PROFILE_404_RETRIES + 1):
+            if payload["code"] != 404:
+                break
+            self._sleep(PROFILE_RETRY_DELAY_S * attempt)
+            payload = self._request(path, params)
+        return payload
+
+    def _request(self, path: str, params: dict[str, str] | None = None) -> dict:
         """GET ``path`` and return its JSON object, or fail fast (R10.1).
 
         FxEmbed reports errors in a JSON body that carries the real status
-        code, so a non-2xx HTTP status is not raised here; callers map the
-        body's ``code``. Only a service that is unreachable, slow, or not
-        speaking JSON is reported as unavailable, so the user gets one clear
-        reason instead of a raw httpx/JSON traceback.
+        code, so a 4xx HTTP status other than 429 is not raised here; callers
+        map the body's ``code``. HTTP 429 is retried with exponential backoff
+        and then raised as ``RateLimitedError``; HTTP 5xx, an unreachable or
+        slow service, or a body that is not a JSON object raises
+        ``UpstreamUnavailableError`` so callers can tell "FxEmbed is down"
+        apart from a definitive answer about the tweet.
         """
         unavailable = f"FxEmbed unavailable; login-free path cannot proceed ({path})"
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                response = self._client.get(path, params=params)
+            except httpx.HTTPError as error:
+                raise UpstreamUnavailableError(unavailable) from error
+            if response.status_code != 429:
+                break
+            if attempt == RATE_LIMIT_RETRIES:
+                raise RateLimitedError(
+                    f"FxEmbed rate limited (HTTP 429) after {RATE_LIMIT_RETRIES} retries ({path})"
+                )
+            self._sleep(RATE_LIMIT_BASE_DELAY_S * 2**attempt)
+        if response.status_code >= 500:
+            raise UpstreamUnavailableError(f"FxEmbed HTTP {response.status_code} ({path})")
         try:
-            response = self._client.get(path)
             payload = response.json()
-        except (httpx.HTTPError, ValueError) as error:
-            raise ApiFailureError(unavailable) from error
+        except ValueError as error:
+            raise UpstreamUnavailableError(unavailable) from error
         if not isinstance(payload, dict):
-            raise ApiFailureError(unavailable)
+            raise UpstreamUnavailableError(unavailable)
         # A body without its own code falls back to the HTTP status.
         payload.setdefault("code", response.status_code)
         return payload
-
-    def _get(self, path: str) -> FxEmbedResponse:
-        """Perform a status/thread GET and centralize response-code handling."""
-        payload = self._request(path)
-        parsed = FxEmbedResponse(
-            code=payload["code"],  # always present: _request fills it in
-            message=payload.get("message", ""),
-            tweet=payload.get("tweet"),
-        )
-        self._raise_for_code(parsed)
-        return parsed
 
     @staticmethod
     def _raise_for_code(response: FxEmbedResponse) -> None:
@@ -212,23 +233,17 @@ class FxEmbedClient:
             return  # successful fetch (R9.1)
 
         if response.code == 401:
-            raise PrivateTweetError(
-                f"tweet is private (401 {response.message})"
-            )  # R9.2
+            raise PrivateTweetError(f"tweet is private (401 {response.message})")  # R9.2
 
         if response.code == 404:
             if _is_deleted(response.tweet):
                 raise DeletedTweetError(
                     f"tweet is deleted or does not exist (404 {response.message})"
                 )  # R9.5
-            raise TweetNotFoundError(
-                f"tweet not found (404 {response.message})"
-            )  # R9.3
+            raise TweetNotFoundError(f"tweet not found (404 {response.message})")  # R9.3
 
         if response.code == 500:
-            raise ApiFailureError(
-                f"upstream API failure (500 {response.message})"
-            )  # R9.4
+            raise UpstreamUnavailableError(f"upstream API failure (500 {response.message})")  # R9.4
 
         # Any other code is an unexpected upstream state; fail fast, no masking.
         raise ApiFailureError(

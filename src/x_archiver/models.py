@@ -174,6 +174,10 @@ class Tweet:
     # Set when the quoted tweet itself is unavailable (deleted, suspended, ...).
     quote_unavailable: UnavailableTweet | None = None
     article: Article | None = None
+    # Service that produced this Tweet: "fxembed" | "syndication" | "twscrape" (R9).
+    fetch_source: str = "fxembed"
+    # Screen name of the reposting account on a timeline Repost (R4.1).
+    reposted_by: str | None = None
 
 
 @dataclass

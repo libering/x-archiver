@@ -20,6 +20,9 @@ Coverage:
 Validates: Requirements R10.1, R10.2, R10.3, R11.2, R11.3
 """
 
+import json
+from pathlib import Path
+
 import pytest
 
 from x_archiver.archiver import (
@@ -28,7 +31,10 @@ from x_archiver.archiver import (
     Writers,
     select_backend,
 )
+from x_archiver.backends.base import Capability
+from x_archiver.backends.fallback_backend import FallbackBackend
 from x_archiver.backends.fxembed_backend import FxEmbedBackend
+from x_archiver.backends.twscrape_backend import TwscrapeBackend
 from x_archiver.errors import MissingCookieError
 from x_archiver.models import Media, Photo, Thread, Tweet, User, Video
 from x_archiver.output.archivebot_url_list_writer import ArchiveBotUrlListWriter
@@ -115,6 +121,17 @@ def _make_tweet(tweet_id: str = "20", *, with_media: bool = False) -> Tweet:
     )
 
 
+class _FailingTimelineBackend:
+    """A timeline backend whose very first fetch fails."""
+
+    def capabilities(self):
+        return set()
+
+    def fetch_user_timeline(self, screen_name, limit):
+        raise RuntimeError("first page down")
+        yield  # pragma: no cover - makes this a generator
+
+
 class _RaisingTweetBackend:
     """A backend whose single-tweet fetch fails, to prove fail-fast (R10.1)."""
 
@@ -165,25 +182,6 @@ class _TimelineBackend:
     def fetch_user_timeline(self, screen_name, limit):
         yield _make_tweet("1")
         raise RuntimeError("bad item in the middle")
-
-
-class _ProfileBackend:
-    """A backend returning a fixed User profile for the profile path (R3.3)."""
-
-    def __init__(self, user: User) -> None:
-        self._user = user
-
-    def capabilities(self):
-        return set()
-
-    def fetch_tweet(self, tweet_id):  # pragma: no cover - unused
-        raise AssertionError("not called")
-
-    def fetch_user_profile(self, screen_name):
-        return self._user
-
-    def fetch_user_timeline(self, screen_name, limit):  # pragma: no cover
-        raise AssertionError("not called")
 
 
 # --- Single-target fail-fast (R10.1) ----------------------------------------
@@ -249,19 +247,15 @@ def test_archive_tweet_flattens_self_thread(tmp_path) -> None:
 # --- Profile path (R3.3) ----------------------------------------------------
 
 
-def test_archive_user_profile_writes_profile_json(tmp_path) -> None:
-    """The profile path writes a user-only JSON artifact (no timeline) (R3.3)."""
-    user = User(screen_name="jack", name="Jack", id="12")
+def test_archive_user_timeline_raises_when_first_fetch_fails(tmp_path) -> None:
+    """A failure before any tweet is raised, not written as an empty archive."""
     writers = _RecordingWriters()
-    archiver = Archiver(_ProfileBackend(user), str(tmp_path), writers)  # type: ignore[arg-type]
+    archiver = Archiver(_FailingTimelineBackend(), str(tmp_path), writers)  # type: ignore[arg-type]
 
-    archiver.archive_user_profile(UserTarget(screen_name="jack"))
+    with pytest.raises(RuntimeError, match="first page down"):
+        archiver.archive_user_timeline(UserTarget(screen_name="jack"), None)
 
-    assert len(writers.json_calls) == 1
-    subdir, tweets, written_user = writers.json_calls[0]
-    assert tweets == []
-    assert written_user is user
-    assert subdir.endswith("jack")
+    assert writers.json_calls == []
 
 
 # --- Batch continue + summary (R10.2, R10.3) --------------------------------
@@ -323,15 +317,98 @@ def test_writers_default_builds_production_writers() -> None:
 
 
 def test_select_backend_returns_fxembed_without_cookies() -> None:
-    """No cookies -> the login-free FxEmbedBackend is selected (R11.2)."""
+    """No cookies -> FallbackBackend wrapping the login-free FxEmbedBackend."""
     backend = select_backend(cookies_path=None, backoff=None)
-    assert isinstance(backend, FxEmbedBackend)
+    assert isinstance(backend, FallbackBackend)
+    assert isinstance(backend._primary, FxEmbedBackend)
+    assert Capability.USER_TIMELINE in backend.capabilities()
 
 
 def test_select_backend_empty_cookies_path_uses_fxembed() -> None:
-    """An empty cookies path is treated as no cookies -> FxEmbedBackend (R11.2)."""
+    """An empty cookies path is treated as no cookies -> FallbackBackend."""
     backend = select_backend(cookies_path="", backoff=None)
-    assert isinstance(backend, FxEmbedBackend)
+    assert isinstance(backend, FallbackBackend)
+    assert isinstance(backend._primary, FxEmbedBackend)
+
+
+@pytest.mark.parametrize("with_replies", [False, True])
+def test_select_backend_propagates_with_replies(with_replies) -> None:
+    """``with_replies`` reaches the primary's TimelineFetcher (R3.2)."""
+    backend = select_backend(cookies_path=None, backoff=None, with_replies=with_replies)
+    assert backend._primary._timeline._with_replies is with_replies
+
+
+def test_select_backend_with_cookies_returns_twscrape(tmp_path) -> None:
+    """A valid cookies file selects the enhanced TwscrapeBackend (R7.2)."""
+    cookies = tmp_path / "cookies.json"
+    cookies.write_text(json.dumps({"auth_token": "A", "ct0": "C"}), encoding="utf-8")
+    backend = select_backend(cookies_path=str(cookies), backoff=None)
+    assert isinstance(backend, TwscrapeBackend)
+    # Without a default policy the first timeline item would crash on None.
+    assert backend._backoff is not None
+
+
+class _FxEmbedLikeBackend:
+    """Login-free-like fake: TWEET + USER_PROFILE + USER_TIMELINE."""
+
+    def __init__(self) -> None:
+        self.profile_calls: list[str] = []
+
+    def capabilities(self):
+        return {Capability.TWEET, Capability.USER_PROFILE, Capability.USER_TIMELINE}
+
+    def fetch_tweet(self, tweet_id):  # pragma: no cover - unused
+        raise AssertionError("not called")
+
+    def fetch_user_profile(self, screen_name):
+        self.profile_calls.append(screen_name)
+        return User(screen_name=screen_name, name="Jack", id="12")
+
+    def fetch_user_timeline(self, screen_name, limit):
+        yield _make_tweet("1")
+        yield _make_tweet("2")
+
+
+class _TwscrapeLikeBackend(_FxEmbedLikeBackend):
+    """Enhanced-like fake: USER_TIMELINE only; a profile call is a bug."""
+
+    def capabilities(self):
+        return {Capability.USER_TIMELINE}
+
+    def fetch_user_profile(self, screen_name):
+        self.profile_calls.append(screen_name)
+        raise AssertionError("profile must not be requested")
+
+
+def test_login_free_timeline_writes_profile_and_tweets_to_one_subdir(tmp_path) -> None:
+    """Profile and Tweets land together in one ``<out>/<screen_name>/`` (R1.7, R7.1)."""
+    writers = _RecordingWriters()
+    backend = _FxEmbedLikeBackend()
+    archiver = Archiver(backend, str(tmp_path), writers)  # type: ignore[arg-type]
+
+    summary = archiver.archive_user_timeline(UserTarget(screen_name="jack"), None)
+
+    assert not summary.has_failures()
+    assert backend.profile_calls == ["jack"]
+    assert len(writers.json_calls) == 1
+    subdir, tweets, user = writers.json_calls[0]
+    assert Path(subdir) == tmp_path / "jack"
+    assert [t.id for t in tweets] == ["1", "2"]
+    assert user is not None and user.screen_name == "jack"
+
+
+def test_timeline_only_backend_gets_no_profile_request(tmp_path) -> None:
+    """A backend without USER_PROFILE is never asked for a profile (R7.2)."""
+    writers = _RecordingWriters()
+    backend = _TwscrapeLikeBackend()
+    archiver = Archiver(backend, str(tmp_path), writers)  # type: ignore[arg-type]
+
+    archiver.archive_user_timeline(UserTarget(screen_name="jack"), None)
+
+    assert backend.profile_calls == []
+    _, tweets, user = writers.json_calls[0]
+    assert [t.id for t in tweets] == ["1", "2"]
+    assert user is None
 
 
 def test_select_backend_with_cookies_attempts_lazy_enhanced_import() -> None:

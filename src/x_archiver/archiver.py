@@ -28,7 +28,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from x_archiver.backends.base import Backend
+from x_archiver.backends.base import Backend, Capability
 from x_archiver.models import Photo, Thread, Tweet, UnavailableTweet, User, Video
 from x_archiver.output.archivebot_url_list_writer import ArchiveBotUrlListWriter
 from x_archiver.output.image_downloader import ImageDownloader
@@ -98,9 +98,7 @@ class FailureSummary:
         Empty when nothing failed, so a caller can print it unconditionally and
         show a clean run as no failure lines.
         """
-        return "\n".join(
-            f"{item.item_id}: {item.reason}" for item in self.failures
-        )
+        return "\n".join(f"{item.item_id}: {item.reason}" for item in self.failures)
 
 
 class Archiver:
@@ -145,21 +143,7 @@ class Archiver:
         tweets = _thread_tweets(thread)
         self._write_artifacts(subdir, tweets, user=None, unavailable=thread.unavailable)
 
-    def archive_user_profile(self, target: UserTarget) -> None:
-        """Archive a user profile only — no timeline (login-free path, R3.3).
-
-        Fetches the ``User`` profile via the backend and writes a profile JSON
-        artifact into the per-target subdir. This is the artifact the login-free
-        backend *can* produce for a UserTarget; timeline fetching is a separate,
-        enhanced-mode path. Fails fast on error like any single-Target op (R10.1).
-        """
-        user = self._backend.fetch_user_profile(target.screen_name)
-        subdir = target_subdir(self._output_dir, target)
-        self._writers.json_writer.write(subdir, [], user)
-
-    def archive_user_timeline(
-        self, target: UserTarget, limit: int | None
-    ) -> FailureSummary:
+    def archive_user_timeline(self, target: UserTarget, limit: int | None) -> FailureSummary:
         """Archive a user's timeline as one aggregated per-target subdir (R10.2).
 
         Iterates the backend timeline, collecting successfully fetched tweets
@@ -170,39 +154,39 @@ class Archiver:
         lists every failed item (R10.3).
         """
         summary = FailureSummary()
+        # Only backends that advertise USER_PROFILE are asked for a profile; a
+        # timeline-only backend (twscrape) must get no profile request. A profile
+        # failure propagates (fail fast, no masking fallback, R10.4).
+        user: User | None = None
+        if Capability.USER_PROFILE in self._backend.capabilities():
+            user = self._backend.fetch_user_profile(target.screen_name)
         tweets = self._collect_timeline(target, limit, summary)
         # Some backends map items while fetching and report the ones they had to
         # skip; fold those into the same summary (R10.2, R10.3).
         for item_id, reason in getattr(self._backend, "item_failures", []):
             summary.record(item_id, reason)
         subdir = target_subdir(self._output_dir, target)
-        self._write_artifacts(subdir, tweets, user=None)
+        self._write_artifacts(subdir, tweets, user=user)
         return summary
 
     def _collect_timeline(
         self, target: UserTarget, limit: int | None, summary: FailureSummary
     ) -> list[Tweet]:
-        """Drive the timeline iterator, recording failures and continuing (R10.2).
+        """Collect the timeline; keep what was fetched if it fails midway (R10.2).
 
-        The iterator itself is entered inside the try/except so a failure while
-        producing the *next* item is recorded rather than aborting the batch.
-        A per-item failure is keyed by the item's id when available, else by a
-        positional marker, so the summary always names the offending item.
+        A generator that raises is finished, so the failure cannot be skipped
+        and iteration resumed: it is recorded and the tweets collected so far
+        are kept. A failure before the first tweet is raised instead (fail
+        fast, R10.1), otherwise an empty archive would be written.
         """
         collected: list[Tweet] = []
-        iterator = self._backend.fetch_user_timeline(target.screen_name, limit)
-        index = 0
-        while True:
-            try:
-                tweet = next(iterator)
-            except StopIteration:
-                break
-            except Exception as error:  # noqa: BLE001 - record and continue (R10.2)
-                summary.record(f"item[{index}]", str(error))
-                index += 1
-                continue
-            collected.append(tweet)
-            index += 1
+        try:
+            for tweet in self._backend.fetch_user_timeline(target.screen_name, limit):
+                collected.append(tweet)
+        except Exception as error:  # noqa: BLE001 - keep partial results (R10.2)
+            if not collected:
+                raise
+            summary.record(f"after item[{len(collected) - 1}]", str(error))
         return collected
 
     def _write_artifacts(
@@ -237,9 +221,7 @@ class Archiver:
             archivebot_urls += [video.url for video in videos]
         if self._include_links:
             archivebot_urls += _collect_links(tweets)
-        self._writers.archivebot_url_list_writer.write(
-            subdir, list(dict.fromkeys(archivebot_urls))
-        )
+        self._writers.archivebot_url_list_writer.write(subdir, list(dict.fromkeys(archivebot_urls)))
 
 
 def _thread_tweets(thread: Thread) -> list[Tweet]:
@@ -356,7 +338,11 @@ def _collect_tweet_urls(tweets: Iterable[Tweet]) -> list[str]:
     return [tweet.url for tweet in tweets]
 
 
-def select_backend(cookies_path: str | None, backoff: Any = None) -> Backend:
+def select_backend(
+    cookies_path: str | None,
+    backoff: Any = None,
+    with_replies: bool = False,
+) -> Backend:
     """Return the enhanced backend when cookies are given, else login-free (R11.2).
 
     With no ``cookies_path`` the default login-free ``FxEmbedBackend`` is used —
@@ -370,12 +356,16 @@ def select_backend(cookies_path: str | None, backoff: Any = None) -> Backend:
     if not cookies_path:
         # Import here to keep the login-free path free of any enhanced-mode
         # module coupling; FxEmbed is always available.
+        from x_archiver.backends.fallback_backend import FallbackBackend
         from x_archiver.backends.fxembed_backend import FxEmbedBackend
 
-        return FxEmbedBackend()
+        return FallbackBackend(FxEmbedBackend(with_replies=with_replies))
 
     # Lazy import: the enhanced backend and its twscrape dependency are only
     # required when the user opts into cookie-based enhanced mode (R11.2).
+    from x_archiver.backends.backoff import BackoffPolicy
     from x_archiver.backends.twscrape_backend import TwscrapeBackend
 
-    return TwscrapeBackend(cookies_path=cookies_path, backoff=backoff)
+    # The CLI passes no policy; without a default the first timeline item would
+    # crash on ``None.should_stop``.
+    return TwscrapeBackend(cookies_path=cookies_path, backoff=backoff or BackoffPolicy())

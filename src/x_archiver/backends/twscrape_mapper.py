@@ -74,6 +74,7 @@ def map_twscrape_tweet(obj: Any) -> Tweet:
         media=_map_media(getattr(obj, "media", None)),
         quote_raw=_raw_of(getattr(obj, "quotedTweet", None)),
         poll_raw=_raw_of(getattr(obj, "card", None)),
+        fetch_source="twscrape",  # R9.4: provenance of the enhanced backend.
     )
 
 

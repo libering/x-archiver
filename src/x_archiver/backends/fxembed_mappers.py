@@ -1,10 +1,8 @@
 """Shared, schema-version-agnostic FxEmbed sub-object mappers (DRY).
 
 These low-level mappers translate the ``author`` and ``media`` sub-objects of an
-FxEmbed response onto the stable data models. They are shared by BOTH the legacy
-``APITweet`` mapper (``fxembed_backend.map_api_tweet``) and the v2 thread element
-mapper (``fxembed_thread.map_v2_status``), because the ``author`` and ``media``
-sub-objects keep the same shape across the legacy and v2 FxEmbed schema versions.
+FxEmbed response onto the stable data models. They are used by the v2 thread
+element mapper (``fxembed_thread.map_v2_status``).
 
 They live in their own leaf module — depending only on ``models`` — so the two
 tweet-level mappers can each import them without importing each other. That keeps

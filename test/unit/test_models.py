@@ -158,3 +158,19 @@ def test_thread_defaults_to_empty_self_thread() -> None:
     thread = Thread(root=_make_tweet(_make_user()))
 
     assert thread.tweets == []
+
+
+def test_tweet_json_emits_fetch_source_and_reposted_by() -> None:
+    """Both provenance keys are always emitted, with their defaults (R4.1, R9.1, R9.3)."""
+    data = to_json_dict(_make_tweet(_make_user()))
+
+    assert data["fetch_source"] == "fxembed"
+    assert data["reposted_by"] is None
+
+    reposted = _make_tweet(_make_user())
+    reposted.fetch_source = "syndication"
+    reposted.reposted_by = "someone"
+    data = to_json_dict(reposted)
+
+    assert data["fetch_source"] == "syndication"
+    assert data["reposted_by"] == "someone"

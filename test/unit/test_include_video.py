@@ -74,7 +74,7 @@ def test_cli_exposes_the_flag(monkeypatch, tmp_path) -> None:
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr("x_archiver.cli.Archiver", _Spy)
-    monkeypatch.setattr("x_archiver.cli.select_backend", lambda cookies_path=None: _Backend())
+    monkeypatch.setattr("x_archiver.cli.select_backend", lambda **_: _Backend())
     monkeypatch.setattr(
         "x_archiver.archiver.Writers.default",
         classmethod(lambda cls: _stub_writers()),
@@ -101,7 +101,7 @@ def test_cli_default_is_off(monkeypatch, tmp_path) -> None:
             super().__init__(*args, **kwargs)
 
     monkeypatch.setattr("x_archiver.cli.Archiver", _Spy)
-    monkeypatch.setattr("x_archiver.cli.select_backend", lambda cookies_path=None: _Backend())
+    monkeypatch.setattr("x_archiver.cli.select_backend", lambda **_: _Backend())
     monkeypatch.setattr(
         "x_archiver.archiver.Writers.default", classmethod(lambda cls: _stub_writers())
     )

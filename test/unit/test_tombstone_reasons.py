@@ -75,9 +75,9 @@ def test_tombstone_wins_even_when_the_code_is_200() -> None:
 
 
 def test_legacy_route_tombstone_uses_its_reason_too() -> None:
-    body = {"code": 404, "message": "NOT_FOUND", "tweet": _tombstone("private")}
+    body = {"code": 404, "message": "NOT_FOUND", "status": _tombstone("private")}
     with pytest.raises(PrivateTweetError):
-        _client(404, body).get_status("1")
+        _client(404, body).get_thread_v2("1")
 
 
 def test_null_status_is_still_deleted_or_missing() -> None:

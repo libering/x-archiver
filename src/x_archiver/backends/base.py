@@ -53,7 +53,5 @@ class Backend(ABC):
         """Fetch a user profile (R3.3)."""
 
     @abstractmethod
-    def fetch_user_timeline(
-        self, screen_name: str, limit: int | None
-    ) -> Iterator[Tweet]:
+    def fetch_user_timeline(self, screen_name: str, limit: int | None) -> Iterator[Tweet]:
         """Yield timeline tweets. FxEmbedBackend raises CapabilityError (R4.1)."""

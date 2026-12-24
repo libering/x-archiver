@@ -13,17 +13,14 @@ mappers with a *mocked* ``FxEmbedClient`` — no network calls. They lock in:
   ``user-profile.json`` fixture.
 - ``fetch_user_timeline`` fails fast with ``CapabilityError`` (R4.1).
 
-Validates: Requirements R3.1, R3.2, R3.3, R4.1, R11.1
+Validates: Requirements R1.1, R1.2, R3.1, R3.2, R3.3
 """
 
 import json
 from pathlib import Path
 
-import pytest
-
 from x_archiver.backends.base import Backend, Capability
 from x_archiver.backends.fxembed_backend import FxEmbedBackend, map_api_user
-from x_archiver.errors import CapabilityError
 from x_archiver.models import Thread, User
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "spike-samples"
@@ -70,12 +67,15 @@ def test_backend_is_a_backend_subclass() -> None:
     assert isinstance(FxEmbedBackend(client=_FakeClient()), Backend)
 
 
-def test_capabilities_are_tweet_and_user_profile_only() -> None:
-    """Login-free capabilities are exactly {TWEET, USER_PROFILE} (R11.1, R4.1)."""
+def test_capabilities_include_user_timeline() -> None:
+    """Capabilities are TWEET, USER_PROFILE and USER_TIMELINE (R1.1, R1.2)."""
     backend = FxEmbedBackend(client=_FakeClient())
 
-    assert backend.capabilities() == {Capability.TWEET, Capability.USER_PROFILE}
-    assert Capability.USER_TIMELINE not in backend.capabilities()
+    assert backend.capabilities() == {
+        Capability.TWEET,
+        Capability.USER_PROFILE,
+        Capability.USER_TIMELINE,
+    }
 
 
 # --- fetch_tweet -> Thread (R3.1, R3.2) ------------------------------------
@@ -196,22 +196,49 @@ def test_map_api_user_defaults_when_verification_absent() -> None:
     assert user.followers is None
 
 
-# --- fetch_user_timeline capability gate (R4.1) ----------------------------
+# --- fetch_user_timeline delegation (R1.1) ---------------------------------
 
 
-def test_fetch_user_timeline_raises_capability_error() -> None:
-    """Login-free timeline requests fail fast with CapabilityError (R4.1)."""
-    backend = FxEmbedBackend(client=_FakeClient())
+class _FakeTimeline:
+    """Stand-in for ``TimelineFetcher`` recording ``iterate`` calls."""
 
-    with pytest.raises(CapabilityError):
-        # The backend must reject before any iteration begins; calling the
-        # method is enough to trigger the fail-fast (it is not a generator).
-        backend.fetch_user_timeline("NASA", limit=100)
+    def __init__(self, items: list[str]) -> None:
+        self._items = items
+        self.calls: list[tuple[str, int | None]] = []
+        self.failures: list[tuple[str, str]] = []
+
+    def iterate(self, handle: str, limit: int | None):
+        self.calls.append((handle, limit))
+        # Mimic the real fetcher, which replaces ``failures`` on each run.
+        self.failures = [("cursor-1", "boom")]
+        yield from self._items
 
 
-def test_fetch_user_timeline_error_mentions_enhanced_mode() -> None:
-    """The CapabilityError explains how to enable timeline fetching (R4.1, US-5)."""
-    backend = FxEmbedBackend(client=_FakeClient())
+def test_fetch_user_timeline_delegates_to_fetcher_iterate() -> None:
+    """fetch_user_timeline returns the injected fetcher's items (R1.1)."""
+    fake = _FakeTimeline(["a", "b", "c"])
+    backend = FxEmbedBackend(client=_FakeClient(), timeline=fake)  # type: ignore[arg-type]
 
-    with pytest.raises(CapabilityError, match="Enhanced_Mode"):
-        backend.fetch_user_timeline("NASA", limit=None)
+    items = list(backend.fetch_user_timeline("NASA", limit=3))
+
+    assert items == ["a", "b", "c"]
+    assert fake.calls == [("NASA", 3)]
+
+
+# --- item_failures proxy (R3.2) --------------------------------------------
+
+
+def test_item_failures_proxies_live_fetcher_list() -> None:
+    """item_failures reflects the fetcher's list, even after it is replaced."""
+    fake = _FakeTimeline(["a"])
+    backend = FxEmbedBackend(client=_FakeClient(), timeline=fake)  # type: ignore[arg-type]
+
+    assert backend.item_failures == []
+    fake.failures.append(("m0", "r0"))
+    assert backend.item_failures == [("m0", "r0")]
+
+    list(backend.fetch_user_timeline("NASA", limit=None))
+
+    # iterate() replaced the list object; the proxy must see the new one.
+    assert backend.item_failures == [("cursor-1", "boom")]
+    assert backend.item_failures is fake.failures

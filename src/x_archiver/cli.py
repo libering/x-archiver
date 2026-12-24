@@ -1,4 +1,4 @@
-"""Command-line entry point wiring the login-free full chain (R2, R4.2, R12).
+"""Command-line entry point wiring the login-free full chain (R2, R12).
 
 This module is the thin *composition root* of the tool: it parses arguments,
 resolves the raw input into a structured ``Target`` (R2), selects a backend by
@@ -6,13 +6,11 @@ cookie presence (R11.2), and dispatches to the ``Archiver`` orchestrator. It
 holds no fetch or serialization logic of its own — that lives in the resolver,
 the backends, and the writers — so the CLI stays a small, testable glue layer.
 
-The single behavioural subtlety it owns is the R3.3 / R4.2 / US-5 interaction
-for a ``UserTarget`` without cookies: rather than crash or silently do nothing,
-it still delivers the login-free *profile* artifact the FxEmbed backend can
-produce, then prints a clear notice that *timeline* fetching needs Enhanced_Mode
-and exits non-zero (R4.2). ``--limit`` applies only to a real timeline fetch;
-for a tweet or a login-free profile it is ignored with a one-line info log
-(design "--limit semantics"), not treated as an error.
+Every ``UserTarget`` (with or without cookies) is routed to the timeline path:
+login-free it uses the FxEmbed profile-statuses route, with cookies it uses
+Enhanced_Mode. ``--limit`` must be a positive integer and applies only to a
+timeline fetch; for a tweet it is ignored with a one-line info log.
+``--with-replies`` also includes replies in the login-free timeline.
 
 Error handling is fail-fast for single Targets (R10.1): any ``ArchiverError``
 (including ``UnsupportedInputError``) is caught at the top level, logged to
@@ -45,7 +43,6 @@ DEFAULT_OUTPUT_DIR = "out"
 # rather than only "zero vs non-zero".
 EXIT_OK = 0
 EXIT_ERROR = 1  # a fail-fast ArchiverError (bad input, fetch failure) (R10.1)
-EXIT_TIMELINE_NEEDS_ENHANCED = 2  # UserTarget timeline without cookies (R4.2)
 
 _LOGGER = logging.getLogger("x_archiver")
 
@@ -65,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     resolver = TargetResolver()
     try:
         target = resolver.resolve(args.target)
-        backend = select_backend(cookies_path=args.cookies)
+        backend = select_backend(cookies_path=args.cookies, with_replies=args.with_replies)
         archiver = Archiver(
             backend,
             args.output,
@@ -82,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for the four supported options.
+    """Build the argument parser for the supported options.
 
     Positional ``target`` accepts any form the ``TargetResolver`` understands
     (URL, raw id, ``@handle``, bare handle). ``--cookies`` is what flips the tool
@@ -92,7 +89,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog=PROG_NAME,
         description=(
             "Archive public X (Twitter) content: a tweet + author self-thread, "
-            "or a user profile (login-free) / timeline (enhanced, with cookies)."
+            "or a user's timeline (login-free by default; --cookies for enhanced mode)."
         ),
     )
     parser.add_argument(
@@ -110,7 +107,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--cookies",
         default=None,
         metavar="PATH",
-        help="Path to cookies.json to enable enhanced (timeline) mode.",
+        help="Path to cookies.json to enable enhanced mode.",
     )
     parser.add_argument(
         "--include-video",
@@ -129,24 +126,35 @@ def _build_parser() -> argparse.ArgumentParser:
             "Shortened links are not resolved."
         ),
     )
+    _add_timeline_options(parser)
+    return parser
+
+
+def _add_timeline_options(parser: argparse.ArgumentParser) -> None:
+    """Add the timeline-only options (``--limit``, ``--with-replies``)."""
     parser.add_argument(
         "--limit",
-        type=int,
+        type=_positive_int,
         default=None,
         metavar="N",
-        help="Maximum number of timeline tweets to fetch (enhanced mode only).",
+        help=(
+            "Maximum number of timeline tweets to fetch; must be a positive "
+            "integer (default: 100 login-free)."
+        ),
     )
-    return parser
+    parser.add_argument(
+        "--with-replies",
+        action="store_true",
+        help="Also include the user's replies in the login-free timeline.",
+    )
 
 
 def _dispatch(archiver: Archiver, target: Target, args: argparse.Namespace) -> int:
     """Route a resolved ``Target`` to the correct archive path and exit code.
 
     A ``TweetTarget`` always takes the single-tweet path (``--limit`` ignored).
-    A ``UserTarget`` splits on cookie presence: with cookies it fetches the
-    timeline; without cookies it delivers the profile artifact and returns the
-    R4.2 enhanced-mode notice code. Kept small by delegating each arm to a
-    dedicated helper so no function exceeds the size cap.
+    A ``UserTarget`` always fetches the timeline, with or without cookies. Kept
+    small by delegating each arm to a dedicated helper.
     """
     if isinstance(target, TweetTarget):
         return _dispatch_tweet(archiver, target, args)
@@ -156,9 +164,7 @@ def _dispatch(archiver: Archiver, target: Target, args: argparse.Namespace) -> i
     raise TypeError(f"Unsupported target type: {type(target).__name__}")
 
 
-def _dispatch_tweet(
-    archiver: Archiver, target: TweetTarget, args: argparse.Namespace
-) -> int:
+def _dispatch_tweet(archiver: Archiver, target: TweetTarget, args: argparse.Namespace) -> int:
     """Archive a single tweet + self-thread; ``--limit`` is ignored here.
 
     A tweet fetches a single bounded object, so ``--limit`` does not apply; per
@@ -170,25 +176,21 @@ def _dispatch_tweet(
     return EXIT_OK
 
 
-def _dispatch_user(
-    archiver: Archiver, target: UserTarget, args: argparse.Namespace
-) -> int:
-    """Archive a user: timeline with cookies, else profile + R4.2 notice.
+def _dispatch_user(archiver: Archiver, target: UserTarget, args: argparse.Namespace) -> int:
+    """Archive a user's timeline, honouring `--limit` (R1.1, R3.1).
 
-    With cookies present this is Enhanced_Mode: fetch the timeline (honouring
-    ``--limit``) and print the failure summary if any items failed. Without
-    cookies it delivers the login-free profile artifact (R3.3) and returns the
-    enhanced-mode notice path (R4.2), delegated to keep this function small.
+    Login-free and enhanced modes share this path; the backend chosen by
+    `select_backend` decides how the timeline is fetched.
     """
-    if args.cookies:
-        return _archive_timeline(archiver, target, args.limit)
-    return _archive_profile_with_notice(archiver, target, args.limit)
+    if args.cookies and args.with_replies:
+        _LOGGER.info(
+            "--with-replies applies to the login-free timeline only; ignored with --cookies."
+        )
+    return _archive_timeline(archiver, target, args.limit)
 
 
-def _archive_timeline(
-    archiver: Archiver, target: UserTarget, limit: int | None
-) -> int:
-    """Fetch a user's timeline (Enhanced_Mode) and report any batch failures.
+def _archive_timeline(archiver: Archiver, target: UserTarget, limit: int | None) -> int:
+    """Fetch a user's timeline and report any batch failures.
 
     The batch run records per-item failures and continues (R10.2); its summary
     is printed to stderr at the end so the user sees exactly which items failed
@@ -204,27 +206,15 @@ def _archive_timeline(
     return EXIT_OK
 
 
-def _archive_profile_with_notice(
-    archiver: Archiver, target: UserTarget, limit: int | None
-) -> int:
-    """Deliver the login-free profile artifact, then the R4.2 notice (US-5).
-
-    A ``UserTarget`` without cookies cannot yield a timeline in Login_Free_Mode,
-    but the FxEmbed backend *can* fetch the user profile (R3.3). So we write the
-    profile artifact first, then print a clear, actionable notice that timeline
-    fetching requires Enhanced_Mode and exit non-zero (R4.2 / US-5) — no crash,
-    no silent failure. The profile fetch is not treated as the failed timeline
-    request. ``--limit`` is ignored for the bounded profile object.
-    """
-    if limit is not None:
-        _LOGGER.info("--limit is ignored for a login-free profile (single object).")
-    archiver.archive_user_profile(target)
-    print(
-        "Timeline fetching requires enhanced mode. The user profile was archived; "
-        "to fetch this user's timeline, provide --cookies cookies.json.",
-        file=sys.stderr,
-    )
-    return EXIT_TIMELINE_NEEDS_ENHANCED
+def _positive_int(value: str) -> int:
+    """argparse type: parse `value` as an integer >= 1, else raise a clear error."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid integer: {value!r}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"--limit must be a positive integer (got {number})")
+    return number
 
 
 def _configure_logging() -> None:
