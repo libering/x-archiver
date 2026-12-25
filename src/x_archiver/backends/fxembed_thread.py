@@ -18,10 +18,9 @@ Confirmed against ``test/spike-samples/thread-multi.json``:
 strictly ascending (chronological), every element shares one author, and
 ``thread[1].replying_to`` points back to the root.
 
-The v2 tweet ELEMENT schema differs from the legacy ``APITweet`` handled by
-``map_api_tweet`` (see ``map_v2_status`` for the field-by-field differences),
-so a dedicated v2 element mapper is used here rather than reusing the legacy
-one. The generic ``map_author`` / ``map_media`` helpers from the shared leaf
+The v2 tweet ELEMENT schema differs from the old ``APITweet`` shape (see
+``map_v2_status`` for the field-by-field differences).
+The generic ``map_author`` / ``map_media`` helpers from the shared leaf
 module ``fxembed_mappers`` ARE reused (DRY), because the ``author`` and
 ``media`` sub-objects share their shape across both schema versions.
 """

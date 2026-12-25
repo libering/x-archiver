@@ -47,6 +47,24 @@ class ApiFailureError(ArchiverError):
     """Raised when FxEmbed returns 500 API_FAIL (upstream failure) (R9.4)."""
 
 
+class UpstreamUnavailableError(ApiFailureError):
+    """FxEmbed is failing: HTTP 5xx, body code 500, connection error, timeout,
+    or a non-JSON body.
+
+    This is a Fallback_Trigger: for a single Tweet Target the fallback backend
+    catches exactly this type (and its subclasses) and tries the syndication
+    endpoint. It subclasses ``ApiFailureError`` so existing handlers keep
+    working.
+    """
+
+
+class RateLimitedError(UpstreamUnavailableError):
+    """FxEmbed kept answering HTTP 429 after the client's retries.
+
+    A Fallback_Trigger, because it is an ``UpstreamUnavailableError``.
+    """
+
+
 class MissingCookieError(ArchiverError):
     """Raised when a cookies.json file lacks ``auth_token`` or ``ct0`` (R5.3)."""
 

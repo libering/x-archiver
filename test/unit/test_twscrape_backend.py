@@ -290,3 +290,17 @@ def test_fetch_user_profile_raises_capability_error(tmp_path):
     )
     with pytest.raises(CapabilityError):
         backend.fetch_user_profile("example_user")
+
+
+# --------------------------------------------------------------------------- #
+# R9.4 — provenance label                                                      #
+# --------------------------------------------------------------------------- #
+def test_mapped_tweet_has_twscrape_fetch_source():
+    """Tweets mapped from twscrape objects are labeled ``twscrape`` (R9.4)."""
+    from x_archiver.backends.twscrape_mapper import map_twscrape_tweet
+    from x_archiver.models import to_json_dict
+
+    tweet = map_twscrape_tweet(_load_fixture_tweet())
+
+    assert tweet.fetch_source == "twscrape"
+    assert to_json_dict(tweet)["fetch_source"] == "twscrape"

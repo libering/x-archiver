@@ -31,17 +31,21 @@ import json
 import os
 
 import httpx
+import pytest
 
 from x_archiver import archiver as archiver_module
 from x_archiver import cli as cli_module
 from x_archiver.archiver import Archiver, Writers
+from x_archiver.backends.fallback_backend import FallbackBackend
 from x_archiver.backends.fxembed_backend import FxEmbedBackend
-from x_archiver.cli import (
-    EXIT_TIMELINE_NEEDS_ENHANCED,
-    main,
-)
-from x_archiver.models import User
+from x_archiver.backends.fxembed_client import FxEmbedClient
+from x_archiver.backends.fxembed_timeline import TimelineFetcher
+from x_archiver.backends.syndication_client import SyndicationClient
+from x_archiver.cli import main
+from x_archiver.output.archivebot_url_list_writer import ArchiveBotUrlListWriter
 from x_archiver.output.image_downloader import ImageDownloader
+from x_archiver.output.json_writer import JsonWriter
+from x_archiver.output.video_url_list_writer import VideoUrlListWriter
 from x_archiver.target_resolver import TweetTarget
 
 TWEET_ID = "1002103360646823936"
@@ -236,59 +240,204 @@ def test_tweet_target_photo_url_kept_verbatim(tmp_path) -> None:
     assert not any("name=orig" in name for name in files)
 
 
-# --- Scenario 2: no-cookie timeline notice (R4.2 / US-5) --------------------
+# --- Scenario 2: login-free user timeline (R1.1, R2.4, R2.5, R3.3, R6.2, R7.1) ---
+
+SPIKE_DIR = os.path.join(os.path.dirname(__file__), "..", "spike-samples")
+TIMELINE_HANDLE = "dinkin_flickaa"
 
 
-class _FakeProfileBackend:
-    """A backend whose profile fetch returns a User; timeline unsupported.
+def _load_spike(name: str) -> dict:
+    """Load a live-captured fixture from ``test/spike-samples``."""
+    with open(os.path.join(SPIKE_DIR, name), encoding="utf-8") as handle:
+        return json.load(handle)
 
-    Stands in for the login-free backend so the no-cookie UserTarget path writes
-    a real profile artifact and prints the R4.2 notice — all without network.
+
+class _TimelineServer:
+    """Mock FxEmbed transport serving the page-1 and profile fixtures.
+
+    Records every request so tests can assert which routes were hit and with
+    which query parameters. Page 1 has a ``cursor.bottom``; a ``--limit`` below
+    the page size means page 2 is never requested.
     """
 
-    def capabilities(self):  # pragma: no cover - not asserted
-        return set()
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self._page = _load_spike("timeline-page-1.json")
+        self._profile = _load_spike("user-profile.json")
 
-    def fetch_tweet(self, tweet_id):  # pragma: no cover - unused
-        raise AssertionError("not called")
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if path.endswith("/statuses"):
+            return httpx.Response(200, json=self._page)
+        if path.startswith("/2/"):
+            raise AssertionError(f"unexpected thread/other route: {path}")
+        return httpx.Response(200, json=self._profile)
 
-    def fetch_user_profile(self, screen_name):
-        return User(screen_name=screen_name, name="Naval", id="745273")
 
-    def fetch_user_timeline(self, screen_name, limit):  # pragma: no cover - unused
-        raise AssertionError("not called")
+def _patch_login_free_chain(monkeypatch) -> _TimelineServer:
+    """Wire the real login-free chain to mock transports: no network, no sleep.
+
+    ``select_backend`` is replaced by a factory building the production
+    ``FallbackBackend(FxEmbedBackend)`` over a MockTransport client with a no-op
+    sleeper; ``Writers.default`` gets a mock-backed image downloader.
+    """
+    server = _TimelineServer()
+    sleeps: list[float] = []
+
+    def fake_select_backend(cookies_path=None, backoff=None, with_replies=False):
+        client = FxEmbedClient(
+            client=httpx.Client(
+                base_url=FxEmbedClient.BASE, transport=httpx.MockTransport(server)
+            ),
+            sleeper=sleeps.append,
+        )
+        timeline = TimelineFetcher(
+            client, with_replies=with_replies, sleeper=sleeps.append
+        )
+        return FallbackBackend(
+            FxEmbedBackend(client=client, with_replies=with_replies, timeline=timeline)
+        )
+
+    def fake_default_writers() -> Writers:
+        writers = Writers(
+            json_writer=JsonWriter(),
+            image_downloader=_mock_image_downloader(),
+            video_url_list_writer=VideoUrlListWriter(),
+            archivebot_url_list_writer=ArchiveBotUrlListWriter(),
+        )
+        return writers
+
+    monkeypatch.setattr(cli_module, "select_backend", fake_select_backend)
+    monkeypatch.setattr(Writers, "default", staticmethod(fake_default_writers))
+    return server
 
 
-def test_user_target_without_cookies_prints_notice_and_exits_nonzero(
+def test_user_target_login_free_writes_profile_and_tweets(
+    tmp_path, monkeypatch
+) -> None:
+    """A cookie-less UserTarget exits 0 and writes the profile and Tweets.
+
+    Only the HTTP transport is mocked; backend, mappers, and writers are real.
+    Limit 5 keeps the run inside page 1, so no inter-page sleep is needed.
+    """
+    server = _patch_login_free_chain(monkeypatch)
+
+    exit_code = main([TIMELINE_HANDLE, "--limit", "5", "-o", str(tmp_path)])
+
+    assert exit_code == 0
+    metadata_path = os.path.join(str(tmp_path), TIMELINE_HANDLE, "metadata.json")
+    assert os.path.isfile(metadata_path)
+    document = json.loads(_read(metadata_path))
+    assert document["user"] is not None
+    assert document["user"]["screen_name"] == "NASA"  # from the profile fixture
+    assert len(document["tweets"]) == 5
+    # No thread route is touched by a timeline run (R6.2).
+    assert all(r.url.path.endswith(("/statuses", "/" + TIMELINE_HANDLE))
+               for r in server.requests)
+    assert all("with_replies" not in r.url.params for r in server.requests)
+
+
+def test_limit_zero_is_argparse_error_and_writes_nothing(
     tmp_path, monkeypatch, capsys
 ) -> None:
-    """A no-cookie UserTarget writes the profile, prints the notice, exits non-zero.
+    """``--limit 0`` is rejected by argparse (exit 2) before anything is written."""
+    server = _patch_login_free_chain(monkeypatch)
 
-    ``select_backend`` is patched to return a network-free fake backend, so the
-    profile artifact is produced (R3.3) while ``main`` returns the enhanced-mode
-    notice exit code and prints the actionable message (R4.2 / US-5).
-    """
-    monkeypatch.setattr(
-        cli_module, "select_backend", lambda cookies_path=None: _FakeProfileBackend()
+    with pytest.raises(SystemExit) as excinfo:
+        main([TIMELINE_HANDLE, "--limit", "0", "-o", str(tmp_path)])
+
+    assert excinfo.value.code != 0
+    assert "positive integer" in capsys.readouterr().err
+    assert os.listdir(str(tmp_path)) == []
+    assert server.requests == []
+
+
+def test_limit_negative_is_argparse_error_and_writes_nothing(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """``--limit -1`` is rejected by argparse (exit 2) before anything is written."""
+    server = _patch_login_free_chain(monkeypatch)
+
+    with pytest.raises(SystemExit) as excinfo:
+        main([TIMELINE_HANDLE, "--limit=-1", "-o", str(tmp_path)])
+
+    assert excinfo.value.code != 0
+    assert "positive integer" in capsys.readouterr().err
+    assert os.listdir(str(tmp_path)) == []
+    assert server.requests == []
+
+
+def test_with_replies_sends_with_replies_true(tmp_path, monkeypatch) -> None:
+    """``--with-replies`` makes the statuses request carry ``with_replies=true``."""
+    server = _patch_login_free_chain(monkeypatch)
+
+    exit_code = main(
+        [TIMELINE_HANDLE, "--limit", "3", "--with-replies", "-o", str(tmp_path)]
     )
 
-    exit_code = main(["naval", "-o", str(tmp_path)])
+    assert exit_code == 0
+    statuses = [r for r in server.requests if r.url.path.endswith("/statuses")]
+    assert statuses
+    assert all(r.url.params.get("with_replies") == "true" for r in statuses)
 
-    # Non-zero exit: the timeline request could not be satisfied login-free.
-    assert exit_code == EXIT_TIMELINE_NEEDS_ENHANCED
-    assert exit_code != 0
+def test_tweet_target_falls_back_to_syndication_when_fxembed_500(
+    tmp_path, monkeypatch
+) -> None:
+    """FxEmbed 500 -> syndication photo fixture: exit 0, 20 photos, source tagged.
 
-    # The enhanced-mode notice was printed (no crash, no silent failure).
-    captured = capsys.readouterr()
-    message = captured.err + captured.out
-    assert "enhanced mode" in message.lower()
-    assert "--cookies" in message
+    Both transports are mocks and the FxEmbed sleeper is a no-op, so the run
+    touches no network and never sleeps (R8.1, R8.4, R9.2, R11.1).
+    """
+    syndication_payload = _load_spike("syndication-photos.json")
+    tweet_id = syndication_payload["id_str"]
+    fx_requests: list[httpx.Request] = []
+    syndication_requests: list[httpx.Request] = []
 
-    # The login-free profile artifact was still delivered (R3.3).
-    profile_metadata = os.path.join(str(tmp_path), "naval", "metadata.json")
-    assert os.path.isfile(profile_metadata)
-    document = json.loads(_read(profile_metadata))
-    assert document["user"]["screen_name"] == "naval"
+    def fx_handler(request: httpx.Request) -> httpx.Response:
+        fx_requests.append(request)
+        return httpx.Response(500, json={"code": 500, "message": "API_FAIL"})
+
+    def syndication_handler(request: httpx.Request) -> httpx.Response:
+        syndication_requests.append(request)
+        return httpx.Response(200, json=syndication_payload)
+
+    def fake_select_backend(cookies_path=None, backoff=None, with_replies=False):
+        fx_client = FxEmbedClient(
+            client=httpx.Client(
+                base_url=FxEmbedClient.BASE, transport=httpx.MockTransport(fx_handler)
+            ),
+            sleeper=lambda _seconds: None,
+        )
+        syndication = SyndicationClient(
+            client=httpx.Client(transport=httpx.MockTransport(syndication_handler))
+        )
+        return FallbackBackend(FxEmbedBackend(client=fx_client), fallback=syndication)
+
+    monkeypatch.setattr(cli_module, "select_backend", fake_select_backend)
+    monkeypatch.setattr(
+        Writers,
+        "default",
+        staticmethod(
+            lambda: Writers(
+                json_writer=JsonWriter(),
+                image_downloader=_mock_image_downloader(),
+                video_url_list_writer=VideoUrlListWriter(),
+                archivebot_url_list_writer=ArchiveBotUrlListWriter(),
+            )
+        ),
+    )
+
+    exit_code = main([tweet_id, "-o", str(tmp_path)])
+
+    assert exit_code == 0
+    assert fx_requests, "FxEmbed must be tried first"
+    assert len(syndication_requests) == 1
+    document = json.loads(_read(os.path.join(str(tmp_path), tweet_id, "metadata.json")))
+    root = document["tweets"][0]
+    assert root["fetch_source"] == "syndication"
+    assert len(root["media"]["photos"]) == 20
+    assert all(p["url"].startswith("https://") for p in root["media"]["photos"])
 
 
 def test_select_backend_is_reachable_from_cli() -> None:

@@ -120,7 +120,10 @@ def _spy_cli(monkeypatch, tmp_path, argv) -> dict:
     writers = Writers.default()
     writers.image_downloader = _NoImages()
     monkeypatch.setattr("x_archiver.cli.Archiver", _Spy)
-    monkeypatch.setattr("x_archiver.cli.select_backend", lambda cookies_path=None: _Backend())
+    monkeypatch.setattr(
+        "x_archiver.cli.select_backend",
+        lambda cookies_path=None, with_replies=False: _Backend(),
+    )
     monkeypatch.setattr("x_archiver.archiver.Writers.default", classmethod(lambda cls: writers))
     main([*argv, "-o", str(tmp_path)])
     return seen

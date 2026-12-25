@@ -1,7 +1,7 @@
 # Project-local virtual environment setup
 
 X-Archiver runs on Python 3.11+ (developed and verified on Python 3.13) inside a
-project-local virtual environment (R12.1). Run these commands from the project
+project-local virtual environment. Run these commands from the project
 root.
 
 ## Windows (PowerShell)
@@ -32,4 +32,4 @@ ruff check .
 pytest
 ```
 
-Both commands are part of the final verification gate (R12.6).
+CI runs both commands on every push.

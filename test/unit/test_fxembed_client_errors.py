@@ -66,14 +66,14 @@ def test_v2_400_is_api_failure_not_a_raw_httpx_error() -> None:
         client.get_thread_v2("abc")
 
 
-@pytest.mark.parametrize("method", ["get_status", "get_thread_v2", "get_user"])
+@pytest.mark.parametrize("method", ["get_thread_v2", "get_user"])
 def test_non_json_body_is_reported_as_unavailable(method: str) -> None:
     client = _client(lambda request: httpx.Response(200, text="<html>oops</html>"))
     with pytest.raises(ApiFailureError, match="FxEmbed unavailable"):
         getattr(client, method)("20")
 
 
-@pytest.mark.parametrize("method", ["get_status", "get_thread_v2", "get_user"])
+@pytest.mark.parametrize("method", ["get_thread_v2", "get_user"])
 @pytest.mark.parametrize(
     "error",
     [httpx.ConnectError("refused"), httpx.ReadTimeout("slow")],

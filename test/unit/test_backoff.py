@@ -9,20 +9,17 @@ so no real time passes and there is no wall-clock flakiness:
   ``[min_delay_s, max_delay_s]`` across several calls.
 * R6.2 soft cap: after ``soft_cap_per_window`` requests inside the window, the
   next request blocks (sleeps) until the oldest request ages out.
-* R6.3 429 handling: consecutive 429s raise the backoff delay exponentially and
-  set the cooldown state; a healthy response clears the 429 streak.
-* R6.4 single concurrency: the documented invariant ``CONCURRENCY == 1``.
 * R6.5 early stop: ``should_stop`` is True at/above the empty-page cap or above
   the error-rate threshold, and False otherwise.
 
-Validates: Requirements R6.1, R6.2, R6.3, R6.4, R6.5
+Validates: Requirements R6.1, R6.2, R6.5
 """
 
 import random
 
 import pytest
 
-from x_archiver.backends.backoff import CONCURRENCY, BackoffPolicy
+from x_archiver.backends.backoff import BackoffPolicy
 
 
 class RecordingSleeper:
@@ -136,92 +133,6 @@ def test_soft_cap_does_not_block_when_requests_age_out():
 
     # No positive window wait: the window is empty again.
     assert all(s == 0.0 for s in sleeper.calls)
-
-
-# --- R6.3 429 exponential backoff + cooldown transition ------------------
-
-
-def test_on_429_sets_cooldown_and_exponential_backoff():
-    """R6.3: consecutive 429s double the backoff and enter cooldown."""
-    policy, sleeper, clock = _make_policy(
-        base_backoff_s=1.0,
-        max_backoff_s=300.0,
-        cooldown_seconds=900.0,
-    )
-
-    assert policy.in_cooldown is False
-
-    policy.on_response(429)
-    assert policy.consecutive_429 == 1
-    assert policy.in_cooldown is True
-    assert policy.cooldown_until == 900.0
-    assert sleeper.calls[-1] == 1.0  # base backoff
-
-    policy.on_response(429)
-    assert policy.consecutive_429 == 2
-    assert sleeper.calls[-1] == 2.0  # doubled
-
-    policy.on_response(429)
-    assert policy.consecutive_429 == 3
-    assert sleeper.calls[-1] == 4.0  # doubled again
-
-
-def test_backoff_is_capped():
-    """R6.3: exponential backoff never exceeds max_backoff_s."""
-    policy, sleeper, _ = _make_policy(base_backoff_s=1.0, max_backoff_s=5.0)
-
-    for _ in range(10):
-        policy.on_response(429)
-
-    assert sleeper.calls[-1] == 5.0
-
-
-def test_cooldown_expires_as_clock_advances():
-    """R6.3: cooldown clears once the clock passes cooldown_until."""
-    policy, _, clock = _make_policy(cooldown_seconds=900.0)
-
-    policy.on_response(429)
-    assert policy.in_cooldown is True
-
-    clock.advance(900.0)
-    assert policy.in_cooldown is False
-
-
-def test_healthy_response_resets_429_streak():
-    """R6.3: a non-429 response clears the consecutive-429 counter."""
-    policy, _, _ = _make_policy()
-
-    policy.on_response(429)
-    policy.on_response(429)
-    assert policy.consecutive_429 == 2
-
-    policy.on_response(200)
-    assert policy.consecutive_429 == 0
-
-
-def test_sleep_before_request_waits_out_active_cooldown():
-    """R6.3: a pending request first sleeps the remaining cooldown time."""
-    policy, sleeper, clock = _make_policy(
-        min_delay_s=0.0,
-        max_delay_s=0.0,
-        cooldown_seconds=900.0,
-    )
-
-    policy.on_response(429)  # cooldown_until = 900
-    clock.advance(100)  # 800s of cooldown remain
-    sleeper.calls.clear()
-
-    policy.sleep_before_request()
-
-    assert 800.0 in sleeper.calls
-
-
-# --- R6.4 single concurrency (documented invariant) ----------------------
-
-
-def test_concurrency_is_single():
-    """R6.4: concurrency is fixed at 1."""
-    assert CONCURRENCY == 1
 
 
 # --- R6.5 early stop on empty pages / error rate -------------------------

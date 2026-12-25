@@ -30,3 +30,7 @@ cookies*.json
 
 # Internal development records (AI/Grok discussion notes); kept local, not published.
 docs/internal/
+# Hypothesis example database
+.hypothesis/
+# Spec-driven workspace used while building the tool; kept local, not published.
+.kiro/
