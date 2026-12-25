@@ -22,7 +22,9 @@ All four artifacts are written into a **per-target subdirectory** named after
 the tweet id (for a tweet target) or the screen name (for a user target).
 
 > **Status:** the login-free FxEmbed path, including user timelines, is the
-> demonstrable MVP and is implemented and tested. The enhanced twscrape path
+> demonstrable MVP and is implemented and tested. User timelines currently fail
+> often because of an upstream FxEmbed problem, see
+> [Known limitations](#known-limitations). The enhanced twscrape path
 > (cookies, for more than the login-free limits) is **experimental and
 > unverified** — see [Enhanced mode](#enhanced-mode-optional).
 
@@ -301,7 +303,7 @@ tracker infrastructure.
 **Findings and caveats discovered during implementation:**
 
 - **Enhanced twscrape path is experimental / unverified.** No disposable-account
-  cookie was available, so the timeline path was implemented against a captured
+  cookie was available, so the timeline path was written against a synthetic
   sample and its integration test is **skipped by default**. Verify it against a
   live disposable account before relying on it.
 - **`/2/thread` endpoint correction.** The legacy `/status/:id/thread` route
@@ -347,7 +349,17 @@ For Archive Team evaluation, the archival-completeness gaps are stated plainly:
   Nitter) and may be C&D'd or silently fail. On failure the tool reports a clear
   error and exits non-zero; the backend is pluggable so an alternative
   (e.g. vxTwitter, self-hosted FxEmbed) can be added later. No second login-free
-  backend ships in the MVP by design.
+  backend ships in the MVP by design. Only single tweets fall back to
+  `cdn.syndication.twimg.com`; threads, profiles and timelines have no fallback.
+  "Login-free" means you don't log in. FxEmbed itself uses its own X accounts
+  for profiles, threads and timelines.
+- **User timelines are flaky right now, upstream.** Since 2026-12-10 FxEmbed's
+  `/2/profile/:handle/statuses` has been failing for many accounts
+  ([FxEmbed#2850](https://github.com/FxEmbed/FxEmbed/issues/2850), still open).
+  On 2026-12-25, through a VPN, 2 of 8 requests (jack and NASA) succeeded; the failures were
+  HTTP 500 after about 4.3 s. A run of `x-archiver "@jack"` can work one minute
+  and exit non-zero the next. Single tweets and threads weren't affected in the
+  same test.
 - **Replies by others are not fully captured** — only the author self-thread.
 - **X Articles are only partly captured.** The title, dates, a plain-text version of
   the text blocks and the cover image are saved, and the full original content is
@@ -406,7 +418,8 @@ Four tests are skipped unless you opt in:
 - `RUN_LIVE_IT=1 pytest test/integration/test_live_login_free.py` runs three
   tests against the live FxEmbed and syndication endpoints. They depend on
   specific third-party accounts and tweets, so a failure there can mean the
-  content changed and not the code.
+  content changed and not the code. The timeline one will also fail while
+  FxEmbed#2850 is open.
 - `RUN_TWSCRAPE_IT=1` plus `X_ARCHIVER_TWSCRAPE_COOKIE=<path>` runs the
   enhanced-mode test. Nobody has run it yet.
 
